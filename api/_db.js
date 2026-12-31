@@ -129,6 +129,51 @@ export async function ensureTables() {
       await ensureColumn(db, "controle_robo", "ultima_sync_resumo", "TEXT");
       await ensureColumn(db, "controle_robo", "ultimo_envio_em", "TEXT");
       await ensureColumn(db, "controle_robo", "ultimo_envio_resumo", "TEXT");
+      await db.batch([
+        `CREATE TABLE IF NOT EXISTS missoes_grupos (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          nome TEXT UNIQUE NOT NULL,
+          criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `INSERT OR IGNORE INTO missoes_grupos (nome) VALUES ('Diaconia')`,
+        `CREATE TABLE IF NOT EXISTS previdencia_config (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          competencia TEXT UNIQUE NOT NULL,
+          valor_unitario REAL NOT NULL DEFAULT 195.0,
+          dia_vencimento_padrao INTEGER NOT NULL DEFAULT 20,
+          email_contato TEXT NOT NULL DEFAULT 'administrativocomunitaria@comshalom.org',
+          atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `CREATE TABLE IF NOT EXISTS previdencia_cobrancas (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          competencia TEXT NOT NULL,
+          missao_id INTEGER NOT NULL REFERENCES missoes(id),
+          codigo_referencia TEXT UNIQUE NOT NULL,
+          qtd_missionarios INTEGER NOT NULL DEFAULT 0,
+          valor_unitario REAL NOT NULL DEFAULT 195.0,
+          valor_total REAL NOT NULL DEFAULT 0,
+          data_vencimento TEXT NOT NULL,
+          link_fatura TEXT,
+          status_pagamento TEXT NOT NULL DEFAULT 'PENDENTE',
+          origem_status TEXT NOT NULL DEFAULT 'SISTEMA',
+          data_envio_email TEXT,
+          gmail_thread_id TEXT,
+          data_comprovante TEXT,
+          obs_comprovante TEXT,
+          data_pagamento TEXT,
+          alerta_d5_em TEXT,
+          alerta_d0_em TEXT,
+          alerta_vencido_em TEXT,
+          criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(competencia, missao_id)
+        )`,
+      ], "write");
+      await ensureColumn(db, "missoes", "grupo_id", "INTEGER");
+      await ensureColumn(db, "missoes", "nome", "TEXT");
+      await ensureColumn(db, "missoes", "email_cobranca", "TEXT");
+      await ensureColumn(db, "missoes", "qtd_missionarios_padrao", "INTEGER DEFAULT 0");
+      await ensureColumn(db, "missoes", "ativo", "INTEGER DEFAULT 1");
       await db.execute("UPDATE controle_robo SET status = CASE WHEN ativo = 1 THEN 'RODANDO' ELSE 'PAUSADO' END WHERE status IS NULL OR status = '' OR (status = 'PAUSADO' AND ativo = 1)");
     })().catch((error) => {
       schemaPromise = undefined;

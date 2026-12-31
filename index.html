@@ -380,7 +380,7 @@
       <section class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-label="Resumo da competência"><div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Total da competência</p><b id="totalCount" class="mt-3 block text-2xl text-slate-950">0</b></div><div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Pendentes</p><b id="pendingCount" class="mt-3 block text-2xl text-amber-700">0</b></div><div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Aguardando assinatura</p><b id="sentCount" class="mt-3 block text-2xl text-blue-700">0</b></div><div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Assinados</p><b id="signedCount" class="mt-3 block text-2xl text-emerald-700">0</b></div><div class="col-span-2 rounded-xl border border-rose-200 bg-white p-4 shadow-card sm:col-span-1"><p class="text-xs font-medium text-slate-500">Com erro</p><b id="errorCount" class="mt-3 block text-2xl text-rose-700">0</b></div></section>
       <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6"><div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 class="font-bold text-slate-900">Controle de execução</h2><p class="mt-1 text-sm text-slate-500">Defina limite e comportamento para esta competência.</p></div><button id="robotToggleLocal" class="rounded-full border px-3 py-1.5 text-xs font-semibold">Robô pausado</button></div><div class="grid gap-4 md:grid-cols-[220px_1fr_auto]"><label><span class="mb-1.5 block text-xs font-semibold text-slate-600">Parar até a linha</span><input id="stopLine" type="number" min="1" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm"></label><fieldset><legend class="mb-1.5 text-xs font-semibold text-slate-600">Em caso de falha</legend><div class="flex flex-wrap gap-3"><label class="flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="failureMode" value="CONTINUAR" checked class="accent-blue-900">Continuar a fila</label><label class="flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="failureMode" value="PARAR" class="accent-blue-900">Parar imediatamente</label></div></fieldset><div class="flex flex-wrap gap-2 md:items-end"><button id="startBatch" class="rounded-lg bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900">▶ Iniciar disparos</button><button id="pauseBatch" class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">⏸ Pausar</button><button id="retryAll" class="rounded-lg border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">Reprocessar erros</button><button id="syncSignatures" class="rounded-lg border border-blue-200 px-4 py-2.5 text-sm font-semibold text-blue-800 hover:bg-blue-50">Sincronizar Assinaturas</button></div></div><label class="mt-4 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600"><input id="visibleMode" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-blue-900 focus:ring-blue-700">Abrir Chrome visível</label><p id="batchMessage" class="mt-3 text-xs text-slate-400">Mantenha o agente local ativo no terminal: <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">python worker.py</code></p></section>
       <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card"><div class="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6"><div><h2 class="font-bold text-slate-900">Fila de recibos</h2><p id="queueSubtitle" class="mt-1 text-sm text-slate-500">Selecione ou crie uma competência.</p></div><span id="visibleCount" class="w-fit rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">0 itens</span></div><div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:px-6"><input id="queueSearch" type="search" placeholder="Buscar nome, CPF ou e-mail..." class="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"><select id="queueStatus" class="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="all">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CRIADO/BAIXADO">Criado / baixado</option><option value="ENVIADO">Aguardando assinatura</option><option value="ASSINADO">Assinado</option><option value="ERRO">Erro</option></select></div><div class="overflow-x-auto"><table class="w-full min-w-[1060px] text-left"><thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500"><tr><th class="px-5 py-3">Linha</th><th class="px-3 py-3">Missionário</th><th class="px-3 py-3">Missão / contato</th><th class="px-3 py-3">Valores</th><th class="px-3 py-3">Status</th><th class="px-3 py-3">Tentativas</th><th class="px-5 py-3 text-right">Ações</th></tr></thead><tbody id="queueRows" class="divide-y divide-slate-100"></tbody></table></div><div id="queueEmpty" class="hidden px-6 py-12 text-center text-sm text-slate-500">Nenhum recibo nesta competência ou com os filtros selecionados.</div><div class="border-t border-slate-100 px-5 py-3 text-xs text-slate-400 sm:px-6">Sistema de Gestão de Prebendas · Conectado ao banco</div></section><section id="queueError" class="mt-5 hidden rounded-xl border border-rose-200 bg-rose-50 p-5"><b class="text-rose-900" id="queueErrorCode"></b><p class="mt-2 text-sm text-rose-800" id="queueErrorText"></p></section></section>`;
-    main.insertAdjacentHTML("beforebegin", `<nav class="no-print border-b border-slate-200 bg-white"><div class="mx-auto flex max-w-[1600px] gap-2 px-4 sm:px-6 lg:px-8"><button data-tab="operation" class="navTab border-b-2 border-blue-900 px-3 py-3 text-sm font-semibold text-blue-950">Operação & Disparos</button><button data-tab="people" class="navTab border-b-2 border-transparent px-3 py-3 text-sm font-semibold text-slate-500 hover:text-slate-900">Cadastro Geral</button></div></nav>`);
+    main.insertAdjacentHTML("beforebegin", `<nav class="no-print border-b border-slate-200 bg-white"><div class="mx-auto flex max-w-[1600px] gap-2 px-4 sm:px-6 lg:px-8"><button data-tab="operation" class="navTab border-b-2 border-blue-900 px-3 py-3 text-sm font-semibold text-blue-950">Operação & Disparos</button><button data-tab="people" class="navTab border-b-2 border-transparent px-3 py-3 text-sm font-semibold text-slate-500 hover:text-slate-900">Cadastro Geral</button><button data-tab="previdencia" class="navTab border-b-2 border-transparent px-3 py-3 text-sm font-semibold text-slate-500 hover:text-slate-900">Controle de Missões</button></div></nav>`);
     main.insertAdjacentHTML("beforeend", `
       <section id="peoplePage" class="hidden"><div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p class="mb-1 text-xs font-semibold uppercase tracking-[.16em] text-blue-700">Base pastoral</p><h2 class="text-2xl font-bold text-slate-950">Cadastro Geral</h2><p class="mt-2 text-sm text-slate-500">Missionários, contatos, missão e preferências de envio.</p></div><button id="newMissionary" class="rounded-lg bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900">+ Novo missionário</button></div><section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card"><div class="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center"><input id="peopleSearch" type="search" placeholder="Buscar por nome, CPF ou e-mail..." class="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm sm:max-w-md"><span id="peopleCount" class="text-xs text-slate-500"></span></div><div class="overflow-x-auto"><table class="w-full min-w-[900px] text-left"><thead class="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Missionário</th><th class="px-3 py-3">E-mail principal</th><th class="px-3 py-3">WhatsApp</th><th class="px-3 py-3">Missão</th><th class="px-3 py-3">Envio / situação</th><th class="px-5 py-3 text-right">Ação</th></tr></thead><tbody id="peopleRows" class="divide-y divide-slate-100"></tbody></table></div><div class="flex items-center justify-between border-t border-slate-100 px-5 py-3"><button id="peoplePrev" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Anterior</button><span id="peoplePageLabel" class="text-xs text-slate-500"></span><button id="peopleNext" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold disabled:opacity-40">Próxima</button></div></section><div class="mt-4 text-center text-xs text-slate-400">Sistema de Gestão de Prebendas · Conectado ao banco</div></section>
       <footer class="py-7 text-center text-xs text-slate-400">Sistema de Gestão de Prebendas · Conectado ao banco</footer>`);
@@ -470,6 +470,9 @@
       app$("#operationPage").classList.toggle("hidden", tab !== "operation");
       main.classList.remove("hidden");
       app$("#peoplePage").classList.toggle("hidden", tab !== "people");
+      const prevPage = app$("#previdenciaPage");
+      if (prevPage) prevPage.classList.toggle("hidden", tab !== "previdencia");
+      if (tab === "previdencia" && window.loadPrevidenciaTab) window.loadPrevidenciaTab();
       document.querySelectorAll(".navTab").forEach((button) => { const active = button.dataset.tab === tab; button.className = `navTab border-b-2 px-3 py-3 text-sm font-semibold ${active ? "border-blue-900 text-blue-950" : "border-transparent text-slate-500 hover:text-slate-900"}`; });
       if (tab === "people") { loadMissions().then(loadPeople).catch((error) => notify(error.message,"error")); }
     }
@@ -778,5 +781,347 @@
       finally{controlPollBusy=false;}
     },4000);
   </script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const fmtDate = (v) => { if (!v) return "—"; const m = String(v).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v); };
+
+  const statusStyle = {
+    PENDENTE: "bg-amber-50 text-amber-800 border-amber-200",
+    ENVIADO: "bg-blue-50 text-blue-800 border-blue-200",
+    COMPROVANTE_RECEBIDO: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    PAGO: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    VENCIDO: "bg-rose-50 text-rose-800 border-rose-200",
+  };
+  const statusLabel = {
+    PENDENTE: "Pendente",
+    ENVIADO: "Enviado",
+    COMPROVANTE_RECEBIDO: "Comprovante recebido",
+    PAGO: "Pago",
+    VENCIDO: "Vencido",
+  };
+  const origemBadge = {
+    MANUAL: "bg-slate-100 text-slate-600",
+    WEBHOOK_EMAIL: "bg-purple-100 text-purple-700",
+    SISTEMA: "bg-slate-50 text-slate-400",
+  };
+
+  async function req(url, opts = {}) {
+    const res = await fetch(url, { headers: { "Content-Type": "application/json", ...(opts.headers || {}) }, ...opts });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
+    return data;
+  }
+
+  function toastMsg(msg, type = "success") {
+    const box = document.createElement("div");
+    box.className = `fixed bottom-5 right-5 z-[99] max-w-sm rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${type === "error" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`;
+    box.textContent = msg;
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 4500);
+  }
+
+  const prevState = { competencia: "01/2027", grupos: [], missoes: [], cobrancas: [], resumo: {}, porGrupo: [], config: null, subtab: "dashboard" };
+
+  function mount() {
+    const main = $("#inicio");
+    if (!main || $("#previdenciaPage")) return;
+    const footer = main.querySelector("footer");
+    const html = `<section id="previdenciaPage" class="hidden space-y-6">
+      <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div>
+          <p class="mb-1 text-xs font-semibold uppercase tracking-[.16em] text-blue-700">Previdência Brasil</p>
+          <h2 class="text-2xl font-bold text-slate-950">Controle de Missões (Previdência)</h2>
+          <p class="mt-1 text-sm text-slate-500">Cobrança mensal por quantidade de missionários — separado do Cadastro Geral.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-prev-sub="dashboard" class="prevSubTab rounded-lg border px-3 py-2 text-xs font-semibold">Dashboard</button>
+          <button data-prev-sub="missoes" class="prevSubTab rounded-lg border px-3 py-2 text-xs font-semibold">Cadastro de Missões</button>
+          <button data-prev-sub="cobrancas" class="prevSubTab rounded-lg border px-3 py-2 text-xs font-semibold">Cobranças do Mês</button>
+        </div>
+      </div>
+
+      <div id="prevSubDashboard" class="space-y-5">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Total previsto no mês</p><b id="prevKpiPrevisto" class="mt-2 block text-xl text-slate-950">R$ 0,00</b></div>
+          <div class="rounded-xl border border-emerald-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Total arrecadado / pago</p><b id="prevKpiPago" class="mt-2 block text-xl text-emerald-700">R$ 0,00</b></div>
+          <div class="rounded-xl border border-blue-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Total em aberto</p><b id="prevKpiAberto" class="mt-2 block text-xl text-blue-700">R$ 0,00</b></div>
+          <div class="rounded-xl border border-rose-200 bg-white p-4 shadow-card"><p class="text-xs font-medium text-slate-500">Vencidos</p><b id="prevKpiVencido" class="mt-2 block text-xl text-rose-700">R$ 0,00</b></div>
+          <div class="col-span-2 rounded-xl border border-indigo-200 bg-white p-4 shadow-card sm:col-span-1"><p class="text-xs font-medium text-slate-500">Comprovantes a confirmar</p><b id="prevKpiComprovantes" class="mt-2 block text-xl text-indigo-700">0</b></div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
+          <h3 class="mb-3 text-sm font-bold text-slate-900">Progresso de arrecadação por grupo</h3>
+          <div id="prevGrupoProgress" class="space-y-3 text-sm text-slate-500">Nenhuma cobrança gerada para esta competência.</div>
+        </div>
+      </div>
+
+      <div id="prevSubMissoes" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
+          <div class="flex flex-wrap gap-2">
+            <button id="prevAddGrupoBtn" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">+ Novo grupo</button>
+            <button id="prevAddMissaoBtn" class="rounded-lg bg-blue-950 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-900">+ Nova missão / setor</button>
+          </div>
+          <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+            Importar planilha XLSX (Diaconia)
+            <input id="prevImportXlsx" type="file" accept=".xlsx,.xls" class="hidden">
+          </label>
+        </div>
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[780px] text-left">
+              <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr><th class="px-4 py-3">Grupo</th><th class="px-3 py-3">Missão / Setor</th><th class="px-3 py-3">E-mail de cobrança</th><th class="px-3 py-3 text-center">Qtd. padrão</th><th class="px-3 py-3">Situação</th><th class="px-4 py-3 text-right">Ações</th></tr>
+              </thead>
+              <tbody id="prevMissoesRows" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="prevSubCobrancas" class="hidden space-y-4">
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
+          <div class="grid gap-3 md:grid-cols-[150px_180px_140px_auto]">
+            <label><span class="mb-1 block text-xs font-semibold text-slate-600">Competência (MM/AAAA)</span><input id="prevCompInput" type="text" value="01/2027" placeholder="01/2027" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
+            <label><span class="mb-1 block text-xs font-semibold text-slate-600">Valor por missionário (R$)</span><input id="prevValorUnit" type="number" step="0.01" min="0.01" value="195.00" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
+            <label><span class="mb-1 block text-xs font-semibold text-slate-600">Dia venc. padrão</span><input id="prevDiaVenc" type="number" min="1" max="31" value="20" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
+            <div class="flex flex-wrap items-end gap-2">
+              <button id="prevSaveConfig" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Salvar e recalcular abertas</button>
+              <button id="prevGerarCobrancas" class="rounded-lg bg-blue-950 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-900">Gerar cobranças do mês</button>
+              <button id="prevEnviarPendentes" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">Enviar pendentes por e-mail</button>
+              <button id="prevRodarAlertas" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Rodar verificação de alertas (D-5 / D-0 / Vencido)</button>
+            </div>
+          </div>
+        </div>
+        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[980px] text-left">
+              <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr><th class="px-4 py-3">Grupo / Missão</th><th class="px-3 py-3">E-mail</th><th class="px-3 py-3 text-center">Qtd.</th><th class="px-3 py-3">Valor Total</th><th class="px-3 py-3">Vencimento</th><th class="px-3 py-3">Status / Origem</th><th class="px-4 py-3 text-right">Ações</th></tr>
+              </thead>
+              <tbody id="prevCobrancasRows" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>`;
+    if (footer) footer.insertAdjacentHTML("beforebegin", html);
+    else main.insertAdjacentHTML("beforeend", html);
+    bindEvents();
+  }
+
+  function setSubtab(sub) {
+    prevState.subtab = sub;
+    $("#prevSubDashboard").classList.toggle("hidden", sub !== "dashboard");
+    $("#prevSubMissoes").classList.toggle("hidden", sub !== "missoes");
+    $("#prevSubCobrancas").classList.toggle("hidden", sub !== "cobrancas");
+    document.querySelectorAll(".prevSubTab").forEach((b) => {
+      const act = b.dataset.prevSub === sub;
+      b.className = `prevSubTab rounded-lg border px-3 py-2 text-xs font-semibold ${act ? "border-blue-950 bg-blue-950 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`;
+    });
+  }
+
+  function renderDashboard() {
+    const r = prevState.resumo || {};
+    $("#prevKpiPrevisto").textContent = brl(r.total_previsto);
+    $("#prevKpiPago").textContent = brl(r.total_pago);
+    $("#prevKpiAberto").textContent = brl(r.total_aberto);
+    $("#prevKpiVencido").textContent = brl(r.total_vencido);
+    $("#prevKpiComprovantes").textContent = String(r.comprovantes_confirmar || 0);
+    const pg = $("#prevGrupoProgress");
+    if (!prevState.porGrupo.length) {
+      pg.innerHTML = `<p class="text-sm text-slate-500">Nenhuma cobrança gerada para ${esc(prevState.competencia)}.</p>`;
+      return;
+    }
+    pg.innerHTML = prevState.porGrupo.map((g) => {
+      const pct = g.previsto > 0 ? Math.min(100, Math.round((g.pago / g.previsto) * 100)) : 0;
+      return `<div><div class="mb-1 flex justify-between text-xs"><strong class="text-slate-700">${esc(g.grupo)}</strong><span class="text-slate-500">${brl(g.pago)} / ${brl(g.previsto)} (${pct}%)</span></div><div class="h-2.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-emerald-600" style="width:${pct}%"></div></div></div>`;
+    }).join("");
+  }
+
+  function renderMissoes() {
+    const tb = $("#prevMissoesRows");
+    if (!prevState.missoes.length) { tb.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Nenhuma missão cadastrada.</td></tr>`; return; }
+    tb.innerHTML = prevState.missoes.map((m) => `<tr class="hover:bg-slate-50">
+      <td class="px-4 py-3 text-xs font-semibold text-slate-600">${esc(m.grupo_nome)}</td>
+      <td class="px-3 py-3 font-medium text-slate-900">${esc(m.nome)}</td>
+      <td class="px-3 py-3 text-xs text-slate-600">${esc(m.email_cobranca || "—")}</td>
+      <td class="px-3 py-3 text-center font-semibold text-slate-800">${Number(m.qtd_missionarios_padrao || 0)}</td>
+      <td class="px-3 py-3"><span class="rounded-full px-2 py-0.5 text-[11px] font-semibold ${Number(m.ativo) ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${Number(m.ativo) ? "Ativa" : "Inativa"}</span></td>
+      <td class="px-4 py-3 text-right"><button data-prev-edit-missao="${m.id}" class="rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Editar</button></td>
+    </tr>`).join("");
+  }
+
+  function renderCobrancas() {
+    const tb = $("#prevCobrancasRows");
+    if (!prevState.cobrancas.length) { tb.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Nenhuma cobrança para ${esc(prevState.competencia)}. Clique em "Gerar cobranças do mês".</td></tr>`; return; }
+    tb.innerHTML = prevState.cobrancas.map((c) => `<tr class="hover:bg-slate-50">
+      <td class="px-4 py-3"><b class="block text-slate-900">${esc(c.missao_nome)}</b><span class="text-[11px] text-slate-400">${esc(c.grupo_nome)} · ${esc(c.codigo_referencia)}</span></td>
+      <td class="px-3 py-3 text-xs text-slate-600">${esc(c.missao_email || "Sem e-mail")}</td>
+      <td class="px-3 py-3 text-center font-semibold">${Number(c.qtd_missionarios || 0)}</td>
+      <td class="px-3 py-3 font-semibold text-slate-900">${brl(c.valor_total)}<span class="block text-[10px] font-normal text-slate-400">unit. ${brl(c.valor_unitario)}</span></td>
+      <td class="px-3 py-3 text-xs text-slate-700">${fmtDate(c.data_vencimento)}</td>
+      <td class="px-3 py-3"><span class="inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusStyle[c.status_pagamento] || statusStyle.PENDENTE}">${statusLabel[c.status_pagamento] || esc(c.status_pagamento)}</span><span class="ml-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${origemBadge[c.origem_status] || origemBadge.SISTEMA}">${esc(c.origem_status || "SISTEMA")}</span></td>
+      <td class="px-4 py-3 text-right"><div class="flex flex-wrap justify-end gap-1">
+        <button data-prev-edit-cob="${c.id}" class="rounded border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100">Editar</button>
+        <a href="/api/previdencia/gerar-pdf?id=${c.id}" target="_blank" rel="noopener" class="rounded border border-blue-200 px-2 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-50">PDF</a>
+        <button data-prev-send-cob="${c.id}" class="rounded border border-indigo-200 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-50">Enviar</button>
+        <button data-prev-status-cob="${c.id}" class="rounded border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50">Status</button>
+      </div></td>
+    </tr>`).join("");
+  }
+
+  async function loadAll() {
+    try {
+      const comp = ($("#prevCompInput")?.value || prevState.competencia || "01/2027").trim();
+      prevState.competencia = comp;
+      const [gRes, mRes, cRes] = await Promise.all([
+        req("/api/previdencia/grupos"),
+        req("/api/previdencia/missoes"),
+        req(`/api/previdencia/cobrancas?competencia=${encodeURIComponent(comp)}`),
+      ]);
+      prevState.grupos = gRes.data || [];
+      prevState.missoes = mRes.data || [];
+      prevState.cobrancas = cRes.data || [];
+      prevState.resumo = cRes.resumo || {};
+      prevState.porGrupo = cRes.por_grupo || [];
+      prevState.config = cRes.config || null;
+      if (prevState.config) {
+        $("#prevValorUnit").value = Number(prevState.config.valor_unitario ?? 195).toFixed(2);
+        $("#prevDiaVenc").value = String(prevState.config.dia_vencimento_padrao ?? 20);
+      }
+      renderDashboard(); renderMissoes(); renderCobrancas();
+    } catch (e) { toastMsg(e.message, "error"); }
+  }
+
+  function openSimpleModal(title, bodyHtml, onSave) {
+    const wrap = document.createElement("div");
+    wrap.className = "fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4";
+    wrap.innerHTML = `<div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><h3 class="text-lg font-bold text-slate-950">${esc(title)}</h3><div class="mt-4 space-y-3">${bodyHtml}</div><div class="mt-5 flex justify-end gap-2"><button data-close class="rounded-lg border px-4 py-2 text-sm">Cancelar</button><button data-save class="rounded-lg bg-blue-950 px-4 py-2 text-sm font-semibold text-white">Salvar</button></div></div>`;
+    document.body.appendChild(wrap);
+    wrap.querySelector("[data-close]").onclick = () => wrap.remove();
+    wrap.querySelector("[data-save]").onclick = async () => { try { await onSave(wrap); wrap.remove(); } catch (e) { toastMsg(e.message, "error"); } };
+  }
+
+  function bindEvents() {
+    setSubtab(prevState.subtab);
+    document.querySelectorAll(".prevSubTab").forEach((b) => b.addEventListener("click", () => setSubtab(b.dataset.prevSub)));
+    $("#prevCompInput").addEventListener("change", loadAll);
+
+    $("#prevSaveConfig").addEventListener("click", async () => {
+      try {
+        const res = await req("/api/previdencia/config", { method: "PUT", body: JSON.stringify({ competencia: $("#prevCompInput").value, valor_unitario: Number($("#prevValorUnit").value), dia_vencimento_padrao: Number($("#prevDiaVenc").value) }) });
+        toastMsg(`Salvo! ${res.recalculadas} cobrança(s) aberta(s) recalculada(s).`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+    });
+    $("#prevGerarCobrancas").addEventListener("click", async () => {
+      try {
+        const res = await req("/api/previdencia/cobrancas", { method: "POST", body: JSON.stringify({ competencia: $("#prevCompInput").value }) });
+        toastMsg(`${res.generated} cobrança(s) gerada(s) para ${res.competencia}.`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+    });
+    $("#prevEnviarPendentes").addEventListener("click", async () => {
+      try {
+        const res = await req("/api/previdencia/enviar-email", { method: "POST", body: JSON.stringify({ competencia: $("#prevCompInput").value }) });
+        toastMsg(`Enviados: ${res.enviados} | Erros: ${(res.erros || []).length}`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+    });
+    $("#prevRodarAlertas").addEventListener("click", async () => {
+      try {
+        const res = await req("/api/previdencia/alertas", { method: "POST", body: JSON.stringify({}) });
+        toastMsg(`Alertas: D-5=${res.d5}, D-0=${res.d0}, Vencidos=${res.vencido}, Erros=${(res.erros || []).length}`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+    });
+
+    $("#prevAddGrupoBtn").addEventListener("click", () => openSimpleModal("Novo grupo", `<label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Nome do grupo</span><input name="nome" required class="w-full rounded-lg border px-3 py-2 text-sm"></label>`, async (w) => {
+      await req("/api/previdencia/grupos", { method: "POST", body: JSON.stringify({ nome: w.querySelector("[name=nome]").value }) });
+      toastMsg("Grupo salvo."); await loadAll();
+    }));
+
+    const openMissaoModal = (m = null) => {
+      const opts = prevState.grupos.map((g) => `<option value="${g.id}" ${Number(m?.grupo_id) === Number(g.id) ? "selected" : ""}>${esc(g.nome)}</option>`).join("");
+      openSimpleModal(m ? "Editar missão" : "Nova missão / setor", `
+        <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Grupo</span><select name="grupo_id" class="w-full rounded-lg border px-3 py-2 text-sm">${opts}</select></label>
+        <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Nome da missão / setor *</span><input name="nome" value="${esc(m?.nome || "")}" required class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+        <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">E-mail de cobrança</span><input name="email_cobranca" type="email" value="${esc(m?.email_cobranca || "")}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+        <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Quantidade padrão de missionários</span><input name="qtd" type="number" min="0" value="${Number(m?.qtd_missionarios_padrao || 0)}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"><input name="ativo" type="checkbox" ${m ? (Number(m.ativo) ? "checked" : "") : "checked"}>Missão ativa</label>`, async (w) => {
+        const body = { grupo_id: Number(w.querySelector("[name=grupo_id]").value) || null, nome: w.querySelector("[name=nome]").value, email_cobranca: w.querySelector("[name=email_cobranca]").value, qtd_missionarios_padrao: Number(w.querySelector("[name=qtd]").value) || 0, ativo: w.querySelector("[name=ativo]").checked ? 1 : 0 };
+        if (m) await req("/api/previdencia/missoes", { method: "PUT", body: JSON.stringify({ id: m.id, ...body }) });
+        else await req("/api/previdencia/missoes", { method: "POST", body: JSON.stringify(body) });
+        toastMsg("Missão salva."); await loadAll();
+      });
+    };
+    $("#prevAddMissaoBtn").addEventListener("click", () => openMissaoModal(null));
+    $("#prevMissoesRows").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-prev-edit-missao]"); if (!btn) return;
+      const m = prevState.missoes.find((x) => Number(x.id) === Number(btn.dataset.prevEditMissao));
+      if (m) openMissaoModal(m);
+    });
+
+    $("#prevCobrancasRows").addEventListener("click", async (ev) => {
+      const editBtn = ev.target.closest("[data-prev-edit-cob]");
+      if (editBtn) {
+        const c = prevState.cobrancas.find((x) => Number(x.id) === Number(editBtn.dataset.prevEditCob)); if (!c) return;
+        openSimpleModal(`Editar ${c.codigo_referencia}`, `
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Quantidade de missionários</span><input name="qtd" type="number" min="0" value="${Number(c.qtd_missionarios)}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">E-mail de cobrança</span><input name="email" type="email" value="${esc(c.missao_email || "")}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Link da fatura (opcional)</span><input name="link" type="url" value="${esc(c.link_fatura || "")}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Vencimento</span><input name="venc" type="date" value="${esc(String(c.data_vencimento).slice(0, 10))}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>`, async (w) => {
+          await req("/api/previdencia/cobrancas", { method: "PUT", body: JSON.stringify({ id: c.id, qtd_missionarios: Number(w.querySelector("[name=qtd]").value), email_cobranca: w.querySelector("[name=email]").value, link_fatura: w.querySelector("[name=link]").value, data_vencimento: w.querySelector("[name=venc]").value }) });
+          toastMsg("Cobrança atualizada."); await loadAll();
+        });
+      }
+      const sendBtn = ev.target.closest("[data-prev-send-cob]");
+      if (sendBtn) {
+        try { await req("/api/previdencia/enviar-email", { method: "POST", body: JSON.stringify({ id: Number(sendBtn.dataset.prevSendCob) }) }); toastMsg("E-mail enviado via Google Apps Script!"); await loadAll(); }
+        catch (e) { toastMsg(e.message, "error"); }
+      }
+      const statusBtn = ev.target.closest("[data-prev-status-cob]");
+      if (statusBtn) {
+        const c = prevState.cobrancas.find((x) => Number(x.id) === Number(statusBtn.dataset.prevStatusCob)); if (!c) return;
+        openSimpleModal(`Alterar status — ${c.codigo_referencia}`, `
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Novo status</span><select name="status" class="w-full rounded-lg border px-3 py-2 text-sm">${Object.entries(statusLabel).map(([k, v]) => `<option value="${k}" ${c.status_pagamento === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Data de pagamento (se Pago)</span><input name="data" type="date" value="${esc(c.data_pagamento ? String(c.data_pagamento).slice(0, 10) : new Date().toISOString().slice(0, 10))}" class="w-full rounded-lg border px-3 py-2 text-sm"></label>
+          <label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Observação</span><textarea name="obs" rows="2" class="w-full rounded-lg border px-3 py-2 text-sm">${esc(c.obs_comprovante || "")}</textarea></label>`, async (w) => {
+          const st = w.querySelector("[name=status]").value;
+          await req(`/api/previdencia/cobrancas/${c.id}/status`, { method: "PATCH", body: JSON.stringify({ status_pagamento: st, data_pagamento: st === "PAGO" ? w.querySelector("[name=data]").value : null, obs_comprovante: w.querySelector("[name=obs]").value }) });
+          toastMsg("Status atualizado manualmente."); await loadAll();
+        });
+      }
+    });
+
+    $("#prevImportXlsx").addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0]; if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+        const registros = [];
+        for (const row of rows) {
+          const name = String(row[0] || row[1] || "").trim();
+          const qtd = Number(row[1] || row[2] || 0);
+          if (!name || /total|missão|missao|setor|previd/i.test(name) || !Number.isFinite(qtd) || qtd <= 0) continue;
+          registros.push({ nome: name, qtd_missionarios_padrao: Math.round(qtd) });
+        }
+        if (!registros.length) throw new Error("Nenhuma linha de missão/quantidade encontrada na planilha.");
+        const res = await req("/api/previdencia/importar-planilha", { method: "POST", body: JSON.stringify({ grupo: "Diaconia", registros }) });
+        toastMsg(`Importado no grupo ${res.grupo}: ${res.criadas} criada(s), ${res.atualizadas} atualizada(s).`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+      ev.target.value = "";
+    });
+  }
+
+  window.loadPrevidenciaTab = () => { mount(); loadAll(); };
+  mount();
+})();
+</script>
 </body>
 </html>

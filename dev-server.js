@@ -12,6 +12,16 @@ import competenciasHandler from "./api/competencias.js";
 import prebendasHandler from "./api/prebendas.js";
 import gerarPdfsHandler from "./api/gerar-pdfs.js";
 import sincronizarHandler from "./api/sincronizar.js";
+import reciboHandler from "./api/recibo.js";
+import prevGruposHandler from "./api/previdencia/grupos.js";
+import prevMissoesHandler from "./api/previdencia/missoes.js";
+import prevConfigHandler from "./api/previdencia/config.js";
+import prevCobrancasHandler from "./api/previdencia/cobrancas.js";
+import prevGerarPdfHandler from "./api/previdencia/gerar-pdf.js";
+import prevEnviarEmailHandler from "./api/previdencia/enviar-email.js";
+import prevWebhookHandler from "./api/previdencia/webhook-comprovante.js";
+import prevAlertasHandler from "./api/previdencia/alertas.js";
+import prevImportarHandler from "./api/previdencia/importar-planilha.js";
 import { ensureTables } from "./api/_db.js";
 
 const configuredDatabaseUrl = process.env.TURSO_URL || process.env.TURSO_DATABASE_URL;
@@ -30,6 +40,16 @@ const handlers = new Map([
   ["/api/prebendas", prebendasHandler],
   ["/api/gerar-pdfs", gerarPdfsHandler],
   ["/api/sincronizar", sincronizarHandler],
+  ["/api/recibo", reciboHandler],
+  ["/api/previdencia/grupos", prevGruposHandler],
+  ["/api/previdencia/missoes", prevMissoesHandler],
+  ["/api/previdencia/config", prevConfigHandler],
+  ["/api/previdencia/cobrancas", prevCobrancasHandler],
+  ["/api/previdencia/gerar-pdf", prevGerarPdfHandler],
+  ["/api/previdencia/enviar-email", prevEnviarEmailHandler],
+  ["/api/previdencia/webhook-comprovante", prevWebhookHandler],
+  ["/api/previdencia/alertas", prevAlertasHandler],
+  ["/api/previdencia/importar-planilha", prevImportarHandler],
 ]);
 
 async function readRequestBody(req) {
@@ -79,15 +99,18 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  const handler = handlers.get(url.pathname);
+  const statusMatch = url.pathname.match(/^\/api\/previdencia\/cobrancas\/(\d+)\/status$/);
+  const handler = statusMatch ? prevCobrancasHandler : handlers.get(url.pathname);
   if (handler) {
     try {
       const body = ["GET", "HEAD"].includes(req.method) ? undefined : await readRequestBody(req);
+      const queryObj = Object.fromEntries(url.searchParams.entries());
+      if (statusMatch) queryObj.id = statusMatch[1];
       const adaptedReq = {
         method: req.method,
         url: req.url,
         headers: req.headers,
-        query: Object.fromEntries(url.searchParams.entries()),
+        query: queryObj,
         body,
       };
       const adaptedRes = {
