@@ -823,7 +823,7 @@
     setTimeout(() => box.remove(), 4500);
   }
 
-  const prevState = { competencia: "01/2027", grupos: [], missoes: [], cobrancas: [], resumo: {}, porGrupo: [], config: null, subtab: "dashboard" };
+  const prevState = { competencia: "01/2027", grupoId: "", selectedIds: new Set(), grupos: [], missoes: [], cobrancas: [], resumo: {}, porGrupo: [], config: null, subtab: "dashboard" };
 
   function mount() {
     const main = $("#inicio");
@@ -881,14 +881,21 @@
       </div>
 
       <div id="prevSubCobrancas" class="hidden space-y-4">
-        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-          <div class="grid gap-3 md:grid-cols-[150px_180px_140px_auto]">
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-card space-y-3">
+          <div class="grid gap-3 md:grid-cols-[150px_190px_170px_130px_auto]">
             <label><span class="mb-1 block text-xs font-semibold text-slate-600">Competência (MM/AAAA)</span><input id="prevCompInput" type="text" value="01/2027" placeholder="01/2027" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
+            <label><span class="mb-1 block text-xs font-semibold text-slate-600">Grupo</span><select id="prevGrupoFilter" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">Todos os grupos</option></select></label>
             <label><span class="mb-1 block text-xs font-semibold text-slate-600">Valor por missionário (R$)</span><input id="prevValorUnit" type="number" step="0.01" min="0.01" value="195.00" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
             <label><span class="mb-1 block text-xs font-semibold text-slate-600">Dia venc. padrão</span><input id="prevDiaVenc" type="number" min="1" max="31" value="20" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></label>
             <div class="flex flex-wrap items-end gap-2">
               <button id="prevSaveConfig" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Salvar e recalcular abertas</button>
               <button id="prevGerarCobrancas" class="rounded-lg bg-blue-950 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-900">Gerar cobranças do mês</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <span id="prevSelInfo" class="text-xs font-medium text-slate-500">0 missão(ões) selecionada(s)</span>
+            <div class="flex flex-wrap gap-2">
+              <button id="prevEnviarSelecionadas" disabled class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50">Enviar selecionadas por e-mail</button>
               <button id="prevEnviarPendentes" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-100">Enviar pendentes por e-mail</button>
               <button id="prevRodarAlertas" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Rodar verificação de alertas (D-5 / D-0 / Vencido)</button>
             </div>
@@ -896,9 +903,9 @@
         </div>
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[980px] text-left">
+            <table class="w-full min-w-[1020px] text-left">
               <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
-                <tr><th class="px-4 py-3">Grupo / Missão</th><th class="px-3 py-3">E-mail</th><th class="px-3 py-3 text-center">Qtd.</th><th class="px-3 py-3">Valor Total</th><th class="px-3 py-3">Vencimento</th><th class="px-3 py-3">Status / Origem</th><th class="px-4 py-3 text-right">Ações</th></tr>
+                <tr><th class="w-10 px-4 py-3"><input id="prevCheckAll" type="checkbox" aria-label="Selecionar todas" class="h-4 w-4 rounded border-slate-300 text-blue-950"></th><th class="px-3 py-3">Grupo / Missão</th><th class="px-3 py-3">E-mail</th><th class="px-3 py-3 text-center">Qtd.</th><th class="px-3 py-3">Valor Total</th><th class="px-3 py-3">Vencimento</th><th class="px-3 py-3">Status / Origem</th><th class="px-4 py-3 text-right">Ações</th></tr>
               </thead>
               <tbody id="prevCobrancasRows" class="divide-y divide-slate-100 text-sm"></tbody>
             </table>
@@ -953,11 +960,38 @@
     </tr>`).join("");
   }
 
+  function updateSelectionUI() {
+    const validIds = new Set(prevState.cobrancas.map((c) => Number(c.id)));
+    for (const id of [...prevState.selectedIds]) if (!validIds.has(id)) prevState.selectedIds.delete(id);
+    const n = prevState.selectedIds.size;
+    const info = $("#prevSelInfo");
+    const btn = $("#prevEnviarSelecionadas");
+    const all = $("#prevCheckAll");
+    if (info) info.textContent = `${n} missão(ões) selecionada(s)`;
+    if (btn) btn.disabled = n === 0;
+    if (all) {
+      all.checked = prevState.cobrancas.length > 0 && n === prevState.cobrancas.length;
+      all.indeterminate = n > 0 && n < prevState.cobrancas.length;
+    }
+  }
+
+  function renderGrupoFilter() {
+    const sel = $("#prevGrupoFilter");
+    if (!sel) return;
+    const cur = String(prevState.grupoId || "");
+    sel.innerHTML = `<option value="">Todos os grupos</option>` + prevState.grupos.map((g) => `<option value="${g.id}" ${cur === String(g.id) ? "selected" : ""}>${esc(g.nome)}</option>`).join("");
+  }
+
   function renderCobrancas() {
     const tb = $("#prevCobrancasRows");
-    if (!prevState.cobrancas.length) { tb.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Nenhuma cobrança para ${esc(prevState.competencia)}. Clique em "Gerar cobranças do mês".</td></tr>`; return; }
+    if (!prevState.cobrancas.length) {
+      tb.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">Nenhuma cobrança para ${esc(prevState.competencia)}. Clique em "Gerar cobranças do mês".</td></tr>`;
+      updateSelectionUI();
+      return;
+    }
     tb.innerHTML = prevState.cobrancas.map((c) => `<tr class="hover:bg-slate-50">
-      <td class="px-4 py-3"><b class="block text-slate-900">${esc(c.missao_nome)}</b><span class="text-[11px] text-slate-400">${esc(c.grupo_nome)} · ${esc(c.codigo_referencia)}</span></td>
+      <td class="w-10 px-4 py-3"><input type="checkbox" data-prev-check="${c.id}" ${prevState.selectedIds.has(Number(c.id)) ? "checked" : ""} aria-label="Selecionar ${esc(c.missao_nome)}" class="h-4 w-4 rounded border-slate-300 text-blue-950"></td>
+      <td class="px-3 py-3"><b class="block text-slate-900">${esc(c.missao_nome)}</b><span class="text-[11px] text-slate-400">${esc(c.grupo_nome)} · ${esc(c.codigo_referencia)}</span></td>
       <td class="px-3 py-3 text-xs text-slate-600">${esc(c.missao_email || "Sem e-mail")}</td>
       <td class="px-3 py-3 text-center font-semibold">${Number(c.qtd_missionarios || 0)}</td>
       <td class="px-3 py-3 font-semibold text-slate-900">${brl(c.valor_total)}<span class="block text-[10px] font-normal text-slate-400">unit. ${brl(c.valor_unitario)}</span></td>
@@ -970,16 +1004,18 @@
         <button data-prev-status-cob="${c.id}" class="rounded border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50">Status</button>
       </div></td>
     </tr>`).join("");
+    updateSelectionUI();
   }
 
   async function loadAll() {
     try {
       const comp = ($("#prevCompInput")?.value || prevState.competencia || "01/2027").trim();
       prevState.competencia = comp;
+      const gParam = prevState.grupoId ? `&grupo_id=${encodeURIComponent(prevState.grupoId)}` : "";
       const [gRes, mRes, cRes] = await Promise.all([
         req("/api/previdencia/grupos"),
         req("/api/previdencia/missoes"),
-        req(`/api/previdencia/cobrancas?competencia=${encodeURIComponent(comp)}`),
+        req(`/api/previdencia/cobrancas?competencia=${encodeURIComponent(comp)}${gParam}`),
       ]);
       prevState.grupos = gRes.data || [];
       prevState.missoes = mRes.data || [];
@@ -991,6 +1027,7 @@
         $("#prevValorUnit").value = Number(prevState.config.valor_unitario ?? 195).toFixed(2);
         $("#prevDiaVenc").value = String(prevState.config.dia_vencimento_padrao ?? 20);
       }
+      renderGrupoFilter();
       renderDashboard(); renderMissoes(); renderCobrancas();
     } catch (e) { toastMsg(e.message, "error"); }
   }
@@ -1007,7 +1044,20 @@
   function bindEvents() {
     setSubtab(prevState.subtab);
     document.querySelectorAll(".prevSubTab").forEach((b) => b.addEventListener("click", () => setSubtab(b.dataset.prevSub)));
-    $("#prevCompInput").addEventListener("change", loadAll);
+    $("#prevCompInput").addEventListener("change", () => { prevState.selectedIds.clear(); loadAll(); });
+    $("#prevGrupoFilter").addEventListener("change", (ev) => { prevState.grupoId = ev.target.value; prevState.selectedIds.clear(); loadAll(); });
+    $("#prevCheckAll").addEventListener("change", (ev) => {
+      if (ev.target.checked) prevState.cobrancas.forEach((c) => prevState.selectedIds.add(Number(c.id)));
+      else prevState.selectedIds.clear();
+      renderCobrancas();
+    });
+    $("#prevCobrancasRows").addEventListener("change", (ev) => {
+      const cb = ev.target.closest("[data-prev-check]"); if (!cb) return;
+      const id = Number(cb.dataset.prevCheck);
+      if (cb.checked) prevState.selectedIds.add(id);
+      else prevState.selectedIds.delete(id);
+      updateSelectionUI();
+    });
 
     $("#prevSaveConfig").addEventListener("click", async () => {
       try {
@@ -1018,14 +1068,27 @@
     });
     $("#prevGerarCobrancas").addEventListener("click", async () => {
       try {
-        const res = await req("/api/previdencia/cobrancas", { method: "POST", body: JSON.stringify({ competencia: $("#prevCompInput").value }) });
+        const payload = { competencia: $("#prevCompInput").value };
+        if (prevState.grupoId) payload.grupo_id = Number(prevState.grupoId);
+        const res = await req("/api/previdencia/cobrancas", { method: "POST", body: JSON.stringify(payload) });
         toastMsg(`${res.generated} cobrança(s) gerada(s) para ${res.competencia}.`);
+        await loadAll();
+      } catch (e) { toastMsg(e.message, "error"); }
+    });
+    $("#prevEnviarSelecionadas").addEventListener("click", async () => {
+      const ids = [...prevState.selectedIds];
+      if (!ids.length) return;
+      try {
+        const res = await req("/api/previdencia/enviar-email", { method: "POST", body: JSON.stringify({ ids }) });
+        toastMsg(`Selecionadas — Enviados: ${res.enviados} | Erros: ${(res.erros || []).length}`);
         await loadAll();
       } catch (e) { toastMsg(e.message, "error"); }
     });
     $("#prevEnviarPendentes").addEventListener("click", async () => {
       try {
-        const res = await req("/api/previdencia/enviar-email", { method: "POST", body: JSON.stringify({ competencia: $("#prevCompInput").value }) });
+        const payload = { competencia: $("#prevCompInput").value };
+        if (prevState.grupoId) payload.grupo_id = Number(prevState.grupoId);
+        const res = await req("/api/previdencia/enviar-email", { method: "POST", body: JSON.stringify(payload) });
         toastMsg(`Enviados: ${res.enviados} | Erros: ${(res.erros || []).length}`);
         await loadAll();
       } catch (e) { toastMsg(e.message, "error"); }

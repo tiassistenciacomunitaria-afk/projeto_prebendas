@@ -5,6 +5,18 @@ export const DEFAULT_DIA_VENCIMENTO = 20;
 export const DEFAULT_EMAIL_CONTATO = "administrativocomunitaria@comshalom.org";
 export const VALID_STATUS = ["PENDENTE", "ENVIADO", "COMPROVANTE_RECEBIDO", "PAGO", "VENCIDO"];
 
+const MESES_PT = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
+export function mesNomePT(competencia) {
+  const norm = normalizeCompetencia(competencia);
+  if (!norm) return String(competencia || "");
+  const [mm] = norm.split("/");
+  return MESES_PT[Number(mm) - 1] || norm;
+}
+
 export function normalizeCompetencia(value) {
   const raw = String(value || "").trim();
   const mmYyyy = raw.match(/^(\d{1,2})\/(\d{4})$/);
@@ -42,20 +54,25 @@ export function formatMoneyBR(value) {
   return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+function formatMoneyPlain(value) {
+  return Number(value || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function formatDateBR(value) {
   if (!value) return "—";
   const m = String(value).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(value);
 }
 
+// Layout no padrão Conta Azul (referência Venda 1508 enviada pelo usuário)
 export function generateCobrancaPdfBuffer({ cobranca, missao, grupoNome, emailContato }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",
-      margins: { top: 48, bottom: 48, left: 50, right: 50 },
+      margins: { top: 28, bottom: 28, left: 20, right: 20 },
       info: {
         Title: `Cobrança Previdência ${cobranca.codigo_referencia}`,
-        Author: "Comunidade Católica Shalom - Previdência Brasil",
+        Author: "COMUNIDADE CATOLICA SHALOM",
       },
     });
     const chunks = [];
@@ -65,82 +82,149 @@ export function generateCobrancaPdfBuffer({ cobranca, missao, grupoNome, emailCo
     doc.once("error", fail);
     doc.once("end", () => { if (!settled) { settled = true; resolve(Buffer.concat(chunks)); } });
 
-    const W = 495;
-    let y = 48;
-
-    // Header institutional band
-    doc.roundedRect(50, y, W, 68, 6).fill("#0f294a");
-    doc.font("Helvetica-Bold").fontSize(15).fillColor("#ffffff")
-      .text("COMUNIDADE CATÓLICA SHALOM", 68, y + 16, { width: 320, lineBreak: false });
-    doc.font("Helvetica").fontSize(10).fillColor("#cbd5e1")
-      .text("Previdência Brasil · Cobrança Mensal", 68, y + 38, { width: 320, lineBreak: false });
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#93c5fd")
-      .text(cobranca.codigo_referencia, 360, y + 26, { width: 170, align: "right", lineBreak: false });
-    y += 90;
-
-    // Info row (Mission, Emission, Due date)
+    const pageW = 595.28;
+    const left = 18;
+    const right = pageW - 18;
+    const W = right - left;
+    const contact = emailContato || DEFAULT_EMAIL_CONTATO;
     const emissao = formatDateBR(new Date().toISOString().slice(0, 10));
     const venc = formatDateBR(cobranca.data_vencimento);
-    const missaoLabel = missao.nome || missao.nome_missao || missao.local_casa || `Missão #${missao.id}`;
+    const missaoLabel = String(missao.nome || `Missão #${missao.id}`).toUpperCase();
+    const missaoEmail = String(missao.email_cobranca || "").trim();
+    const qtd = Number(cobranca.qtd_missionarios || 0);
+    const valorTotalPlain = formatMoneyPlain(cobranca.valor_total);
 
-    doc.roundedRect(50, y, W, 74, 6).fillAndStroke("#f8fafc", "#e2e8f0");
-    doc.font("Helvetica-Bold").fontSize(8).fillColor("#64748b").text("MISSÃO / SETOR", 66, y + 12, { lineBreak: false });
-    doc.font("Helvetica-Bold").fontSize(12).fillColor("#0f172a").text(missaoLabel, 66, y + 25, { width: 260, lineBreak: false });
-    doc.font("Helvetica").fontSize(9).fillColor("#475569").text(`Grupo: ${grupoNome || "Diaconia"}`, 66, y + 46, { lineBreak: false });
+    // Top row: emission date (left) and reference code (right)
+    let y = 30;
+    doc.font("Helvetica").fontSize(9).fillColor("#6b7280")
+      .text(emissao, left, y, { width: 150, lineBreak: false });
+    doc.font("Helvetica").fontSize(11).fillColor("#374151")
+      .text(`${cobranca.codigo_referencia}`, right - 220, y - 2, { width: 220, align: "right", lineBreak: false });
+    y += 18;
 
-    doc.font("Helvetica-Bold").fontSize(8).fillColor("#64748b").text("EMISSÃO", 340, y + 12, { width: 85, lineBreak: false });
-    doc.font("Helvetica").fontSize(10).fillColor("#0f172a").text(emissao, 340, y + 25, { width: 85, lineBreak: false });
+    // Top thick black divider
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(1.5).strokeColor("#111827").stroke();
+    y += 14;
 
-    doc.font("Helvetica-Bold").fontSize(8).fillColor("#64748b").text("VENCIMENTO", 435, y + 12, { width: 95, lineBreak: false });
-    doc.font("Helvetica-Bold").fontSize(11).fillColor("#1d4ed8").text(venc, 435, y + 25, { width: 95, lineBreak: false });
+    // Logo placeholder square (matches Conta Azul box)
+    doc.rect(left, y, 68, 68).lineWidth(0.8).strokeColor("#4b5563").stroke();
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#374151")
+      .text("SHALOM", left + 4, y + 29, { width: 60, align: "center", lineBreak: false });
 
-    doc.font("Helvetica-Bold").fontSize(8).fillColor("#64748b").text("COMPETÊNCIA", 340, y + 44, { width: 95, lineBreak: false });
-    doc.font("Helvetica").fontSize(9).fillColor("#0f172a").text(String(cobranca.competencia), 340, y + 55, { width: 95, lineBreak: false });
-    y += 96;
+    // Institutional info center
+    const ix = left + 80;
+    doc.font("Helvetica-Bold").fontSize(10.5).fillColor("#111827")
+      .text("COMUNIDADE CATOLICA SHALOM", ix, y, { width: 310, lineBreak: false });
+    doc.font("Helvetica").fontSize(9).fillColor("#111827")
+      .text("MARIA TOMAZIA, 72 - ALDEOTA - Fortaleza - CE - CEP: 60150-170", ix, y + 14, { width: 290 });
+    doc.font("Helvetica").fontSize(9).fillColor("#6b7280")
+      .text("Previdência Brasil", ix, y + 40, { width: 290, lineBreak: false });
+    doc.font("Helvetica").fontSize(8.5).fillColor("#6b7280")
+      .text("CNPJ: 07.044.456/0001-00", ix, y + 54, { width: 290, lineBreak: false });
 
-    // Description table (Conta Azul style)
-    doc.rect(50, y, W, 28).fill("#e2e8f0");
-    doc.font("Helvetica-Bold").fontSize(9).fillColor("#1e293b")
-      .text("DESCRIÇÃO", 62, y + 9, { width: 245, lineBreak: false })
-      .text("QTD.", 310, y + 9, { width: 45, align: "center", lineBreak: false })
-      .text("UNITÁRIO", 360, y + 9, { width: 80, align: "right", lineBreak: false })
-      .text("SUBTOTAL", 448, y + 9, { width: 85, align: "right", lineBreak: false });
-    y += 28;
+    // Contact right
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#111827")
+      .text("(85) 3261-3718", right - 185, y + 2, { width: 185, align: "right", lineBreak: false });
+    doc.font("Helvetica").fontSize(8.5).fillColor("#111827")
+      .text(contact, right - 220, y + 28, { width: 220, align: "right", lineBreak: false });
 
-    const descricao = `VALOR DA PREVIDÊNCIA SOCIAL REF. A ${Number(cobranca.qtd_missionarios || 0)} MISSIONÁRIOS CONSAGRADOS.`;
-    doc.rect(50, y, W, 56).strokeColor("#e2e8f0").stroke();
-    doc.font("Helvetica").fontSize(9.5).fillColor("#0f172a")
-      .text(descricao, 62, y + 14, { width: 245 })
-      .text(String(cobranca.qtd_missionarios || 0), 310, y + 18, { width: 45, align: "center", lineBreak: false })
-      .text(formatMoneyBR(cobranca.valor_unitario), 360, y + 18, { width: 80, align: "right", lineBreak: false })
-      .text(formatMoneyBR(cobranca.valor_total), 448, y + 18, { width: 85, align: "right", lineBreak: false });
-    y += 72;
+    y += 88;
 
-    // Total box
-    doc.roundedRect(295, y, 250, 48, 6).fillAndStroke("#eff6ff", "#bfdbfe");
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#1e3a8a")
-      .text("VALOR TOTAL", 312, y + 17, { width: 100, lineBreak: false });
-    doc.font("Helvetica-Bold").fontSize(16).fillColor("#0f294a")
-      .text(formatMoneyBR(cobranca.valor_total), 410, y + 14, { width: 120, align: "right", lineBreak: false });
-    y += 70;
+    // Mission box
+    doc.rect(left, y, W, 56).lineWidth(0.7).strokeColor("#9ca3af").stroke();
+    doc.font("Helvetica-Bold").fontSize(11).fillColor("#111827")
+      .text(missaoLabel, left + 10, y + 10, { width: 340, lineBreak: false });
+    if (missaoEmail) {
+      doc.font("Helvetica").fontSize(8.5).fillColor("#111827")
+        .text(missaoEmail, right - 240, y + 22, { width: 230, align: "right", lineBreak: false });
+    }
+    doc.font("Helvetica").fontSize(9).fillColor("#374151")
+      .text(grupoNome ? `Grupo: ${grupoNome}` : "Previdência Brasil", left + 10, y + 36, { width: 300, lineBreak: false });
+
+    y += 74;
+
+    // Items table header (Conta Azul exact columns)
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(1.2).strokeColor("#111827").stroke();
+    y += 6;
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#111827")
+      .text("Qt.", left + 6, y, { width: 42, align: "center", lineBreak: false })
+      .text("Produto/Serviço", left + 56, y, { width: 150, lineBreak: false })
+      .text("Detalhe do item", left + 210, y, { width: 180, lineBreak: false })
+      .text("Valor unitário", right - 155, y, { width: 75, align: "right", lineBreak: false })
+      .text("Subtotal", right - 72, y, { width: 66, align: "right", lineBreak: false });
+    y += 16;
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(0.7).strokeColor("#111827").stroke();
+    y += 8;
+
+    // Item row
+    doc.font("Helvetica").fontSize(9).fillColor("#111827")
+      .text("1", left + 6, y, { width: 42, align: "center", lineBreak: false })
+      .text("Previdência", left + 56, y, { width: 150, lineBreak: false })
+      .text("", left + 210, y, { width: 180, lineBreak: false })
+      .text(valorTotalPlain, right - 155, y, { width: 75, align: "right", lineBreak: false })
+      .text(valorTotalPlain, right - 72, y, { width: 66, align: "right", lineBreak: false });
+    y += 18;
+
+    // Total line
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(0.5).strokeColor("#d1d5db").stroke();
+    y += 6;
+    doc.font("Helvetica").fontSize(9).fillColor("#6b7280")
+      .text("Total", right - 155, y, { width: 75, align: "right", lineBreak: false });
+    doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#111827")
+      .text(valorTotalPlain, right - 72, y, { width: 66, align: "right", lineBreak: false });
+    y += 16;
+
+    // Valor líquido line
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(1.2).strokeColor("#111827").stroke();
+    y += 8;
+    doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#111827")
+      .text("Valor líquido", right - 180, y, { width: 100, align: "right", lineBreak: false })
+      .text(valorTotalPlain, right - 72, y, { width: 66, align: "right", lineBreak: false });
+    y += 22;
+
+    // Condição de pagamento
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#111827")
+      .text("Condição de pagamento:", left, y, { lineBreak: false });
+    y += 20;
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#111827")
+      .text("Nº", left + 8, y, { width: 24, lineBreak: false })
+      .text("Vencimento", left + 40, y, { width: 90, lineBreak: false })
+      .text("Valor (R$)", left + 132, y, { width: 70, lineBreak: false })
+      .text("Observações", left + 206, y, { width: 240, lineBreak: false });
+    y += 18;
+    doc.font("Helvetica").fontSize(9).fillColor("#6b7280")
+      .text("1", left + 8, y, { width: 24, lineBreak: false })
+      .text(venc, left + 40, y, { width: 90, lineBreak: false })
+      .text(valorTotalPlain, left + 132, y, { width: 70, lineBreak: false })
+      .text(String(cobranca.codigo_referencia), left + 206, y, { width: 240, lineBreak: false });
+    y += 22;
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(0.6).strokeColor("#d1d5db").stroke();
+    y += 16;
+
+    // Forma de pagamento
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#111827")
+      .text("Forma de pagamento:", left, y, { lineBreak: false });
+    y += 14;
+    doc.font("Helvetica").fontSize(9).fillColor("#111827")
+      .text(`VALOR DA PREVIDENCIA SOCIAL REF. A ${qtd} MISSIONÁRIOS CONSAGRADOS.`, left, y, { width: W });
+    y += 34;
 
     if (cobranca.link_fatura) {
-      doc.font("Helvetica-Bold").fontSize(9).fillColor("#1e293b").text("Link da fatura / pagamento:", 50, y, { lineBreak: false });
-      y += 14;
-      doc.font("Helvetica").fontSize(9).fillColor("#1d4ed8").text(String(cobranca.link_fatura), 50, y, { width: W, link: String(cobranca.link_fatura) });
-      y += 26;
+      doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#111827")
+        .text("Link da fatura:", left, y, { lineBreak: false });
+      y += 12;
+      doc.font("Helvetica").fontSize(8.5).fillColor("#1d4ed8")
+        .text(String(cobranca.link_fatura), left, y, { width: W, link: String(cobranca.link_fatura) });
+      y += 24;
     }
 
-    doc.moveTo(50, y).lineTo(545, y).lineWidth(0.7).strokeColor("#cbd5e1").stroke();
-    y += 16;
-    doc.font("Helvetica-Bold").fontSize(9).fillColor("#334155")
-      .text("Dúvidas ou envio de comprovante:", 50, y, { lineBreak: false });
-    y += 14;
-    doc.font("Helvetica").fontSize(9).fillColor("#475569")
-      .text(`Responda este e-mail mantendo o código ${cobranca.codigo_referencia} no assunto ou contate: ${emailContato || DEFAULT_EMAIL_CONTATO}`, 50, y, { width: W });
-    y += 30;
-    doc.font("Helvetica").fontSize(8).fillColor("#94a3b8")
-      .text("Documento gerado automaticamente pelo Sistema de Gestão de Prebendas · Comunidade Católica Shalom.", 50, y, { width: W, align: "center" });
+    // Footer thick black divider
+    doc.moveTo(left, y).lineTo(right, y).lineWidth(1.5).strokeColor("#111827").stroke();
+
+    // Bottom pagination
+    doc.moveTo(left, 800).lineTo(right, 800).lineWidth(0.6).strokeColor("#111827").stroke();
+    doc.font("Helvetica").fontSize(8).fillColor("#374151")
+      .text("Página 1 de 1", right - 80, 806, { width: 80, align: "right", lineBreak: false });
 
     doc.end();
   });

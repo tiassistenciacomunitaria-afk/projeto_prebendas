@@ -136,6 +136,15 @@ export async function ensureTables() {
           criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )`,
         `INSERT OR IGNORE INTO missoes_grupos (nome) VALUES ('Diaconia')`,
+        `CREATE TABLE IF NOT EXISTS previdencia_missoes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          grupo_id INTEGER REFERENCES missoes_grupos(id),
+          nome TEXT UNIQUE NOT NULL,
+          email_cobranca TEXT,
+          qtd_missionarios_padrao INTEGER NOT NULL DEFAULT 0,
+          ativo INTEGER NOT NULL DEFAULT 1,
+          criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )`,
         `CREATE TABLE IF NOT EXISTS previdencia_config (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           competencia TEXT UNIQUE NOT NULL,
@@ -147,7 +156,7 @@ export async function ensureTables() {
         `CREATE TABLE IF NOT EXISTS previdencia_cobrancas (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           competencia TEXT NOT NULL,
-          missao_id INTEGER NOT NULL REFERENCES missoes(id),
+          missao_id INTEGER NOT NULL REFERENCES previdencia_missoes(id),
           codigo_referencia TEXT UNIQUE NOT NULL,
           qtd_missionarios INTEGER NOT NULL DEFAULT 0,
           valor_unitario REAL NOT NULL DEFAULT 195.0,
@@ -169,6 +178,7 @@ export async function ensureTables() {
           UNIQUE(competencia, missao_id)
         )`,
       ], "write");
+      await ensurePrevidenciaFkAndSeed(db);
       await ensureColumn(db, "missoes", "grupo_id", "INTEGER");
       await ensureColumn(db, "missoes", "nome", "TEXT");
       await ensureColumn(db, "missoes", "email_cobranca", "TEXT");
@@ -181,6 +191,87 @@ export async function ensureTables() {
     });
   }
   await schemaPromise;
+}
+
+const DIACONIA_SEED = [
+  ["Assessoria de Prom Humana", 7],
+  ["Assessoria Difusão da Obra", 0],
+  ["Assessoria Jovem", 5],
+  ["Assessoria Litúrgico Sacramental", 10],
+  ["Assessoria Vocacional", 5],
+  ["Assistência Apostólica", 11],
+  ["Assistência Comunitária", 7],
+  ["Assistência de Comunicação", 14],
+  ["Assistência Formação", 21],
+  ["Assistência Missionária", 16],
+  ["Economato Geral", 14],
+  ["Edições", 14],
+  ["Escritório Geral", 5],
+  ["Igreja do Ressuscitado que Passou pela Cruz", 5],
+  ["Parresia", 4],
+  ["Prefeitura", 4],
+  ["Secretaria de Planejamento", 3],
+  ["Secretaria de Sacerdotes e Seminaristas", 0],
+  ["Tecnologia da Informação", 0],
+  ["Tecnologia da Informação - Manutenção", 0],
+  ["Setor Família", 2],
+  ["Setor dos Celibatários", 2],
+  ["Setor Colegiado", 1],
+  ["Setor de Comunhão Eclesial", 1],
+  ["Arrecadação", 6],
+  ["Secretaria de Setores Produtivos", 2],
+];
+
+async function ensurePrevidenciaFkAndSeed(db) {
+  // Se previdencia_cobrancas antiga apontar FK para missoes e estiver vazia, recria apontando para previdencia_missoes
+  try {
+    const fks = await db.execute("PRAGMA foreign_key_list(previdencia_cobrancas)");
+    const pointsToOldMissoes = fks.rows.some((r) => String(r.table) === "missoes");
+    if (pointsToOldMissoes) {
+      const cnt = await db.execute("SELECT COUNT(*) AS n FROM previdencia_cobrancas");
+      if (Number(cnt.rows[0]?.n || 0) === 0) {
+        await db.execute("DROP TABLE previdencia_cobrancas");
+        await db.execute(`CREATE TABLE previdencia_cobrancas (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          competencia TEXT NOT NULL,
+          missao_id INTEGER NOT NULL REFERENCES previdencia_missoes(id),
+          codigo_referencia TEXT UNIQUE NOT NULL,
+          qtd_missionarios INTEGER NOT NULL DEFAULT 0,
+          valor_unitario REAL NOT NULL DEFAULT 195.0,
+          valor_total REAL NOT NULL DEFAULT 0,
+          data_vencimento TEXT NOT NULL,
+          link_fatura TEXT,
+          status_pagamento TEXT NOT NULL DEFAULT 'PENDENTE',
+          origem_status TEXT NOT NULL DEFAULT 'SISTEMA',
+          data_envio_email TEXT,
+          gmail_thread_id TEXT,
+          data_comprovante TEXT,
+          obs_comprovante TEXT,
+          data_pagamento TEXT,
+          alerta_d5_em TEXT,
+          alerta_d0_em TEXT,
+          alerta_vencido_em TEXT,
+          criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(competencia, missao_id)
+        )`);
+      }
+    }
+  } catch {}
+
+  await db.execute("INSERT OR IGNORE INTO missoes_grupos (nome) VALUES ('Diaconia')");
+  const gRow = await db.execute("SELECT id FROM missoes_grupos WHERE lower(nome) = 'diaconia' LIMIT 1");
+  const grupoId = gRow.rows.length ? Number(gRow.rows[0].id) : null;
+  if (!grupoId) return;
+
+  const existingCount = await db.execute("SELECT COUNT(*) AS n FROM previdencia_missoes");
+  if (Number(existingCount.rows[0]?.n || 0) === 0) {
+    const stmts = DIACONIA_SEED.map(([nome, qtd]) => ({
+      sql: "INSERT OR IGNORE INTO previdencia_missoes (grupo_id, nome, qtd_missionarios_padrao, ativo) VALUES (?, ?, ?, 1)",
+      args: [grupoId, nome, qtd],
+    }));
+    await db.batch(stmts, "write");
+  }
 }
 
 async function ensureColumn(db, table, column, definition) {

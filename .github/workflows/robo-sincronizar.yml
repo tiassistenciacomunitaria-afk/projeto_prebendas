@@ -48,6 +48,10 @@ jobs:
           CLICKSIGN_ACCOUNT_ID: ${{ secrets.CLICKSIGN_ACCOUNT_ID }}
           CLICKSIGN_ACCOUNT_NAME: ${{ secrets.CLICKSIGN_ACCOUNT_NAME }}
           CLICKSIGN_STORAGE_STATE: ${{ secrets.CLICKSIGN_STORAGE_STATE }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           COMPETENCIA_ID: ${{ inputs.competencia_id }}
           PLAYWRIGHT_HEADLESS: "1"
         run: python worker.py --sincronizar

@@ -1157,15 +1157,19 @@ def obter_contexto_e_pagina(playwright: Playwright):
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
         context_kwargs: dict[str, Any] = {"accept_downloads": True, "viewport": {"width": 1366, "height": 900}}
-        storage_state_raw = (os.getenv("CLICKSIGN_STORAGE_STATE") or "").strip()
-        if storage_state_raw:
-            try:
-                parsed_state = json.loads(storage_state_raw)
-                if isinstance(parsed_state, dict):
-                    context_kwargs["storage_state"] = parsed_state
-                    rastrear("[AUTH] CLICKSIGN_STORAGE_STATE carregado no contexto Playwright")
-            except Exception as state_err:
-                rastrear(f"[AUTH] CLICKSIGN_STORAGE_STATE invalido ({type(state_err).__name__}); seguindo sem sessao salva")
+        parsed_state = load_clicksign_session_from_r2()
+        if not parsed_state:
+            storage_state_raw = (os.getenv("CLICKSIGN_STORAGE_STATE") or "").strip()
+            if storage_state_raw:
+                try:
+                    candidate_state = json.loads(storage_state_raw)
+                    if isinstance(candidate_state, dict):
+                        parsed_state = candidate_state
+                        rastrear("[AUTH] CLICKSIGN_STORAGE_STATE carregado do Secret")
+                except Exception as state_err:
+                    rastrear(f"[AUTH] CLICKSIGN_STORAGE_STATE invalido ({type(state_err).__name__}); seguindo sem sessao salva")
+        if parsed_state:
+            context_kwargs["storage_state"] = parsed_state
         context = browser.new_context(**context_kwargs)
         page = context.new_page()
         return browser, context, page
@@ -1859,6 +1863,61 @@ def enviar_documento(page: Page, item: Any, competency: Any, pdf_path: Path, dry
 
 def r2_configured() -> bool:
     return all((os.getenv(name) or "").strip() for name in ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"))
+
+
+def _get_r2_client():
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=(os.getenv("R2_ENDPOINT") or "").strip(),
+        aws_access_key_id=(os.getenv("R2_ACCESS_KEY_ID") or "").strip(),
+        aws_secret_access_key=(os.getenv("R2_SECRET_ACCESS_KEY") or "").strip(),
+        region_name="auto",
+        config=Config(signature_version="s3v4"),
+    )
+
+
+def load_clicksign_session_from_r2() -> dict[str, Any] | None:
+    if not r2_configured():
+        return None
+    try:
+        key = (os.getenv("CLICKSIGN_R2_SESSION_KEY") or "sessao/clicksign_storage_state.json").strip()
+        resp = _get_r2_client().get_object(Bucket=(os.getenv("R2_BUCKET") or "").strip(), Key=key)
+        raw = resp["Body"].read().decode("utf-8")
+        data = json.loads(raw)
+        if isinstance(data, dict) and data.get("cookies"):
+            rastrear("[AUTH] Sessão Clicksign carregada do Cloudflare R2")
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def save_clicksign_session_to_r2(context: Any) -> bool:
+    if not r2_configured() or context is None:
+        return False
+    try:
+        state = context.storage_state()
+        filtered = {
+            "cookies": [c for c in state.get("cookies", []) if "clicksign" in str(c.get("domain", "")).lower()],
+            "origins": [],
+        }
+        if not filtered["cookies"]:
+            return False
+        key = (os.getenv("CLICKSIGN_R2_SESSION_KEY") or "sessao/clicksign_storage_state.json").strip()
+        _get_r2_client().put_object(
+            Bucket=(os.getenv("R2_BUCKET") or "").strip(),
+            Key=key,
+            Body=json.dumps(filtered, separators=(",", ":")).encode("utf-8"),
+            ContentType="application/json",
+        )
+        rastrear("[AUTH] Cookies Clicksign renovados e salvos no Cloudflare R2")
+        return True
+    except Exception as error:
+        rastrear(f"[AUTH] Falha ao salvar sessão renovada no R2 ({type(error).__name__})")
+        return False
 
 
 def download_pdf_from_r2(key: str, dest_path: Path) -> bool:
@@ -2633,6 +2692,8 @@ def worker_main(args: argparse.Namespace) -> int:
                 sync_count = synchronize_signatures(connection, page, selected_id)
                 sync_succeeded = True
                 log("assinaturas sincronizadas", sync_count)
+                if save_clicksign_session_to_r2(context):
+                    log("sessao Clicksign atualizada no R2")
             except Exception as error:
                 diagnostic = safe_exception_diagnostic(error)
                 safe_msg = safe_error_text(error, os.getenv("CLICKSIGN_EMAIL", ""), os.getenv("CLICKSIGN_PASSWORD", ""), os.getenv("TURSO_TOKEN", ""))[:260]
@@ -2714,6 +2775,8 @@ def worker_main(args: argparse.Namespace) -> int:
                 sent, failed = process_pending(connection, page, state, dry_run=args.dry_run, only_competency=args.competencia_id)
                 log("simulados" if args.dry_run else "processados", sent)
                 log("falhas", failed)
+                if args.enviar and not args.dry_run and save_clicksign_session_to_r2(context):
+                    log("sessao Clicksign atualizada no R2")
             except Exception as error:
                 if args.enviar:
                     set_worker_message(connection, f"Erro técnico: {safe_exception_diagnostic(error)} durante o disparo.")
