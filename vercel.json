@@ -6,7 +6,11 @@
   "rewrites": [
     {
       "source": "/api/previdencia/cobrancas/:id/status",
-      "destination": "/api/previdencia/cobrancas?id=:id"
+      "destination": "/api/previdencia?route=cobrancas&id=:id"
+    },
+    {
+      "source": "/api/previdencia/:route",
+      "destination": "/api/previdencia?route=:route"
     }
   ]
 }

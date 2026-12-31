@@ -1,5 +1,5 @@
 import "dotenv/config";
-import alertasHandler from "../api/previdencia/alertas.js";
+import alertasHandler from "../lib/previdencia/alertas.js";
 
 const dryRun = process.argv.includes("--dry-run");
 
