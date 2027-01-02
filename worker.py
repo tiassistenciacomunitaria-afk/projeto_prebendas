@@ -1389,10 +1389,24 @@ def wait_for_dispatch_confirmation(page: Page, original_folder: str, fallback_re
 def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
     rastrear("[ETAPA 3] Clicando em Adicionar documentos e anexando PDF via file_chooser")
 
+    def try_direct_file_input() -> bool:
+        try:
+            file_inputs = page.locator('input[type="file"]')
+            if file_inputs.count() > 0:
+                file_inputs.first.set_input_files(str(pdf_path.resolve()), timeout=10_000)
+                rastrear("[ETAPA 3] PDF anexado diretamente via input[type=file]")
+                return True
+        except Exception:
+            pass
+        return False
+
     def select_file(trigger: Locator) -> None:
         with page.expect_file_chooser(timeout=15_000) as chooser_info:
             trigger.click(timeout=15_000)
         chooser_info.value.set_files(str(pdf_path.resolve()))
+
+    if try_direct_file_input():
+        return
 
     upload_area = locator_candidates(page, "upload_trigger")
     if upload_area is None:
@@ -1403,14 +1417,19 @@ def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
             select_file(add_documents)
             return
         except PlaywrightTimeoutError:
-            pass
+            if try_direct_file_input():
+                return
 
     upload_area = wait_for_candidate(page, "upload_trigger", 20_000)
     if upload_area is None:
+        if try_direct_file_input():
+            return
         raise RuntimeError("área de upload não encontrada")
     try:
         select_file(upload_area)
     except PlaywrightTimeoutError as error:
+        if try_direct_file_input():
+            return
         raise RuntimeError("seletor de arquivo do Clicksign não abriu") from error
 
 
