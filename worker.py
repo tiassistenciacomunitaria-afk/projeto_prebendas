@@ -1395,10 +1395,16 @@ def wait_for_dispatch_confirmation(page: Page, original_folder: str, fallback_re
         parsed_url = urlparse(page.url)
         btn_texts = [
             re.sub(r"\s+", " ", (b.inner_text() or "").strip())[:40]
-            for b in page.locator("button:visible").all()[:15]
+            for b in page.locator("button:visible").all()
         ]
+        btn_texts = [t for t in btn_texts if t][-12:]
         n_dialogs = page.locator('[role="dialog"]:visible, [aria-modal="true"]:visible').count()
-        rastrear(f"[DIAG ENVIO] path={parsed_url.path} dialogs={n_dialogs} modal_clicked={modal_clicked} buttons={[t for t in btn_texts if t]}")
+        alerts = [
+            re.sub(r"\s+", " ", (a.inner_text() or "").strip())[:100]
+            for a in page.locator('[role="alert"]:visible, .error:visible, [class*="error" i]:visible, [class*="toast" i]:visible').all()[:4]
+        ]
+        alerts = [t for t in alerts if t]
+        rastrear(f"[DIAG ENVIO] path={parsed_url.path} dialogs={n_dialogs} modal_clicked={modal_clicked} buttons_tail={btn_texts} alerts={alerts}")
     except Exception:
         pass
     raise RuntimeError("Clicksign não confirmou o envio do envelope (evitado falso positivo)")
@@ -1955,9 +1961,13 @@ def enviar_documento(page: Page, item: Any, competency: Any, pdf_path: Path, dry
     rastrear("[ETAPA 8] Botão final habilitado; clicando Enviar")
     fallback_reference = pdf_path.name
     try:
-        # Clicksign wraps this native button in an aria-disabled tooltip activator;
-        # the button's own disabled state is checked above before bypassing that wrapper.
-        dispatch_button.click(force=True, no_wait_after=True, timeout=15_000)
+        dispatch_button.scroll_into_view_if_needed(timeout=5_000)
+        page.wait_for_timeout(300)
+        try:
+            dispatch_button.click(timeout=8_000)
+        except Exception:
+            dispatch_button.evaluate("element => element.click()")
+        page.wait_for_timeout(800)
     except Exception as error:
         raise DispatchMayHaveSucceeded(extract_envelope_reference(page, navigation_url) or fallback_reference) from error
     confirmar_modal_envio(page)
