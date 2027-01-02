@@ -387,7 +387,7 @@
     app$("#visibleMode").closest("label").insertAdjacentHTML("afterend", `<label class="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600"><input id="autoNewSigner" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-blue-900 focus:ring-blue-700">Cadastrar signatário automaticamente se não estiver na agenda</label>`);
     app$("#robotStatus").textContent = "Robô: consultando";
     app$("#batchMessage").textContent = "Acionamento pronto para nuvem (GitHub Actions) ou local.";
-    app$("#batchMessage").insertAdjacentHTML("afterend", `<div id="robotHistory" class="mt-2 flex flex-col gap-1 text-[11px] text-slate-500 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5"><span id="lastSendInfo">Último envio (Robô 1): —</span><span id="lastSyncInfo">Última sincronização (Robô 2): —</span><span id="clicksignSessionInfo" class="text-slate-500">Sessão Clicksign (R2): —</span><button id="updateSessionBtn" type="button" class="w-fit rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Atualizar sessão</button></div>`);
+    app$("#batchMessage").insertAdjacentHTML("afterend", `<div id="robotHistory" class="mt-2 flex flex-col gap-1 text-[11px] text-slate-500 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5"><span id="lastSendInfo">Último envio (Robô 1): —</span><span id="lastSyncInfo">Última sincronização (Robô 2): —</span><span id="clicksignSessionInfo" class="text-slate-500">Sessão Clicksign (R2): —</span></div>`);
     for (const [value, label] of [["AGUARDANDO_ASSINATURA", "Aguardando assinatura"], ["RECUSADO", "Recusado"], ["CANCELADO", "Cancelado"]]) {
       if (!app$("#queueStatus").querySelector(`option[value="${value}"]`)) { const option=document.createElement("option"); option.value=value; option.textContent=label; app$("#queueStatus").append(option); }
     }
@@ -504,12 +504,22 @@
         const s = control.sessao_clicksign;
         const el = app$("#clicksignSessionInfo");
         if (!s.r2_ativo) { el.textContent = "Sessão Clicksign (R2): R2 não configurado"; el.className = "text-slate-400"; }
-        else if (!s.configurada || !s.atualizada_em) { el.textContent = "Sessão Clicksign (R2): não enviada ainda"; el.className = "font-semibold text-amber-700"; }
+        else if (!s.configurada || !s.atualizada_em) { el.textContent = "Sessão Clicksign (R2): não enviada — abra a Clicksign e clique na extensão Chrome"; el.className = "font-semibold text-amber-700"; }
         else {
-          const hrs = s.idade_horas ?? 0;
-          const stale = hrs >= 5;
-          el.textContent = `Sessão Clicksign (R2): ${fmtTs(s.atualizada_em)} (${String(hrs).replace(".", ",")}h atrás)`;
-          el.className = stale ? "font-semibold text-amber-700" : "font-medium text-emerald-700";
+          const tsMs = new Date(s.atualizada_em).getTime();
+          const minsElapsed = Math.max(0, Math.round((Date.now() - tsMs) / 60000));
+          const minsLeft = (6 * 60) - minsElapsed;
+          const fmtDur = (m) => { const h = Math.floor(m / 60); const r = m % 60; return h > 0 ? `${h}h${r > 0 ? `${String(r).padStart(2, "0")}min` : ""}` : `${r}min`; };
+          if (minsLeft <= 0) {
+            el.textContent = `Sessão Clicksign (R2): ${fmtTs(s.atualizada_em)} — provável expirada (faça login e clique na extensão Chrome)`;
+            el.className = "font-semibold text-rose-700";
+          } else if (minsLeft <= 60) {
+            el.textContent = `Sessão Clicksign (R2): ${fmtTs(s.atualizada_em)} — ~${fmtDur(minsLeft)} restantes (renove pela extensão Chrome)`;
+            el.className = "font-semibold text-amber-700";
+          } else {
+            el.textContent = `Sessão Clicksign (R2): ${fmtTs(s.atualizada_em)} — ~${fmtDur(minsLeft)} restantes`;
+            el.className = "font-medium text-emerald-700";
+          }
         }
       }
       if (!active && control.status==="PARADO") {
@@ -554,33 +564,6 @@
     app$("#autoNewSigner").addEventListener("change", async (event) => {
       try { await appApi.saveControl({ cadastrar_novo_signatario:event.target.checked ? 1 : 0 }); notify("Preferência de cadastro automático salva.", "success"); }
       catch (error) { notify(error.message,"error"); }
-    });
-    app$("#updateSessionBtn").addEventListener("click", () => {
-      const wrap = document.createElement("div");
-      wrap.className = "fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4";
-      wrap.innerHTML = `<div class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><h3 class="text-lg font-bold text-slate-950">Atualizar sessão Clicksign (R2)</h3><p class="mt-1 text-xs text-slate-500">Envie o arquivo <code>storage_state_clicksign.json</code> gerado pelo <code>atualizar_sessao_clicksign.bat</code> ou cole o JSON abaixo. Não é necessário mexer no GitHub Secrets.</p><div class="mt-4 space-y-3"><label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Selecionar arquivo .json</span><input type="file" name="file" accept=".json,application/json" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"></label><label class="block"><span class="mb-1 block text-xs font-semibold text-slate-600">Ou colar o conteúdo JSON</span><textarea name="raw" rows="5" placeholder='{"cookies":[...],"origins":[]}' class="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs"></textarea></label></div><div class="mt-5 flex justify-end gap-2"><button data-close class="rounded-lg border px-4 py-2 text-sm">Cancelar</button><button data-save class="rounded-lg bg-blue-950 px-4 py-2 text-sm font-semibold text-white">Enviar para o R2</button></div></div>`;
-      document.body.appendChild(wrap);
-      const fileInput = wrap.querySelector("[name=file]");
-      const rawInput = wrap.querySelector("[name=raw]");
-      fileInput.onchange = async () => {
-        const f = fileInput.files?.[0];
-        if (f) rawInput.value = await f.text();
-      };
-      wrap.querySelector("[data-close]").onclick = () => wrap.remove();
-      wrap.querySelector("[data-save]").onclick = async () => {
-        const raw = rawInput.value.trim();
-        if (!raw) { notify("Selecione um arquivo ou cole o JSON.", "error"); return; }
-        try {
-          const resp = await fetch("/api/controle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "upload_sessao_clicksign", storage_state: raw }) });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || "Erro ao enviar sessão.");
-          notify(`Sessão Clicksign salva no R2 (${data.cookies_salvos} cookie(s))!`, "success");
-          wrap.remove();
-          if (typeof loadControl === "function") await loadControl();
-        } catch (err) {
-          notify(err.message, "error");
-        }
-      };
     });
     app$("#syncSignatures").addEventListener("click", async (event) => {
       if (!appState.selectedId) { notify("Selecione uma competência para sincronizar.","error"); return; }

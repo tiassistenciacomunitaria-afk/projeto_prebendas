@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Prebendas - Sessão Clicksign",
+  "version": "1.0.0",
+  "description": "Envia os cookies da sua sessão Clicksign para o painel (Cloudflare R2) com 1 clique.",
+  "permissions": [
+    "cookies",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.clicksign.com/*",
+    "https://*.vercel.app/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Enviar sessão Clicksign para o R2"
+  }
+}
