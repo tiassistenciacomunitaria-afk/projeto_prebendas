@@ -96,21 +96,32 @@ function marcarEnviado(payload) {
     result.validacao_ok = true;
   }
 
-  // 2) Aba "Cadastro de Pessoas": localiza pelo CPF e marca coluna "Status Envio" / "Enviado" como ENVIADO
+  // 2) Aba "Cadastro de Pessoas": acha cabeçalho (linha 1..10), localiza CPF e marca o checkbox ENVIADO como true
   const cadSheet = ss.getSheetByName(ABA_CADASTRO) || ss.getSheetByName("Cadastro de Pessoa");
   if (cadSheet && cpf) {
     const data = cadSheet.getDataRange().getValues();
-    if (data.length > 1) {
-      const headers = data[0].map((h) => String(h || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim());
-      const cpfCol = headers.findIndex((h) => h.includes("cpf"));
-      const statusCol = headers.findIndex((h) => h.includes("enviado") || h.includes("status envio") || h.includes("status"));
-      if (cpfCol !== -1 && statusCol !== -1) {
-        for (let r = 1; r < data.length; r += 1) {
-          if (normalizeCpf(data[r][cpfCol]) === cpf) {
-            cadSheet.getRange(r + 1, statusCol + 1).setValue("ENVIADO");
-            result.cadastro_ok = true;
-            break;
-          }
+    let headerIdx = -1;
+    let cpfCol = -1;
+    let statusCol = -1;
+    for (let hRow = 0; hRow < Math.min(data.length, 10); hRow += 1) {
+      const headers = data[hRow].map((h) => String(h || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim());
+      const cIdx = headers.findIndex((h) => h === "cpf" || h.includes("cpf"));
+      const sIdx = headers.findIndex((h) => h.startsWith("enviado"));
+      if (cIdx !== -1 && sIdx !== -1) {
+        headerIdx = hRow;
+        cpfCol = cIdx;
+        statusCol = sIdx;
+        break;
+      }
+    }
+    if (headerIdx !== -1) {
+      for (let r = headerIdx + 1; r < data.length; r += 1) {
+        if (normalizeCpf(data[r][cpfCol]) === cpf) {
+          const cell = cadSheet.getRange(r + 1, statusCol + 1);
+          const curVal = cell.getValue();
+          cell.setValue(typeof curVal === "boolean" ? true : "ENVIADO");
+          result.cadastro_ok = true;
+          break;
         }
       }
     }
