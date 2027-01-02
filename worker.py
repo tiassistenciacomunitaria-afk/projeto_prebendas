@@ -1385,6 +1385,14 @@ def wait_for_dispatch_confirmation(page: Page, original_folder: str, fallback_re
             if re.search(r"documento(s)? enviado(s)?|envelope enviado|enviado para assinatura|envio realizado", confirmation_text, re.I):
                 rastrear("[ETAPA 8] Confirmação visual de envio detectada")
                 return extract_envelope_reference(page, original_folder) or fallback_reference
+        # Tela de sucesso atual da Clicksign: botões "Acompanhar envelope" / "Enviar outro"
+        try:
+            success_btn = page.locator('button:has-text("Acompanhar envelope"), button:has-text("Enviar outro")')
+            if success_btn.count() > 0 and success_btn.first.is_visible():
+                rastrear("[ETAPA 8] Envio confirmado (tela Acompanhar envelope / Enviar outro)")
+                return extract_envelope_reference(page, original_folder) or fallback_reference
+        except Exception:
+            pass
         # Se saiu da tela de criação (/envelopes/.../new ou rascunho) e mostrou status "Em processo"
         cur_url = page.url
         if cur_url != initial_url and re.search(r"/folders/|/dashboard|/sent", cur_url, re.I):
