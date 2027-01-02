@@ -2624,23 +2624,30 @@ def parse_finalization_date(value: Any) -> str | None:
         return None
 
 
-def report_row_matches(row: dict[str, Any], item: Any) -> bool:
+def report_row_matches(row: dict[str, Any], item: Any, competency: Any = None) -> bool:
     document_name = normalize_report_value(report_value(row, "Nome do documento", "Nome Documento", "Documento"))
     email = normalize_report_value(report_value(row, "Email", "E-mail", "E-mail do signatário", "Email do signatário"))
     filename = Path(str(row_value(item, "caminho_pdf", "") or "")).name
     filename_normalized = normalize_report_value(filename)
     stem_normalized = normalize_report_value(Path(filename).stem)
     missionary_name = normalize_report_value(row_value(item, "nome", ""))
-    document_matches = bool(document_name and (
-        document_name == filename_normalized
-        or document_name == stem_normalized
-        or (filename_normalized and filename_normalized in document_name)
-        or (stem_normalized and stem_normalized in document_name)
-        or (missionary_name and missionary_name in document_name)
-    ))
-    # The Clicksign account is shared: a non-matching document title must never match by signer email alone.
+    # Exige a competência (ex.: "agosto 2026") no nome do documento para NUNCA misturar meses!
+    comp_mes = normalize_report_value(row_value(competency, "mes", "")) if competency else ""
+    comp_ano = normalize_report_value(row_value(competency, "ano", "")) if competency else ""
+    comp_token = f"{comp_mes} {comp_ano}".strip()
     if document_name:
-        return document_matches
+        if comp_token and comp_token not in document_name:
+            return False
+        return bool(
+            document_name == filename_normalized
+            or document_name == stem_normalized
+            or (filename_normalized and filename_normalized in document_name)
+            or (stem_normalized and stem_normalized in document_name)
+            or (comp_token and missionary_name and missionary_name in document_name)
+        )
+    # Sem nome do documento, nunca cruza só por e-mail quando há competência definida
+    if comp_token:
+        return False
     item_email = normalize_report_value(row_value(item, "email_principal", ""))
     email_matches = bool(item_email and email and item_email in email)
     return email_matches
@@ -2728,7 +2735,7 @@ def synchronize_signatures(connection: sqlite3.Connection, page: Page, competenc
             final_date = parse_finalization_date(report_value(report_row, "Data de finalização", "Data de finalizacao"))
             for item in pending:
                 item_id = int(item["id"])
-                if item_id in updated_ids or not report_row_matches(report_row, item):
+                if item_id in updated_ids or not report_row_matches(report_row, item, competency):
                     continue
                 if target_status == "ASSINADO":
                     connection.execute(
