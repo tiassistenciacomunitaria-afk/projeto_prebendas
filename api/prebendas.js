@@ -285,6 +285,15 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({ updated });
       }
+      if (body.action === "limpar_status") {
+        const competenciaId = Number(body.competencia_id);
+        if (!Number.isSafeInteger(competenciaId) || competenciaId < 1) return res.status(400).json({ error:"competencia_id inválido." });
+        const result = await db.execute({
+          sql:"UPDATE prebendas_mensais SET status_envio='PENDENTE', tentativas=0, codigo_erro=NULL, ultimo_erro=NULL, instrucao_resolucao=NULL, data_assinatura=NULL WHERE competencia_id=? AND status_envio IN ('AGUARDANDO_ASSINATURA', 'ENVIADO', 'ASSINADO', 'ERRO')",
+          args:[competenciaId],
+        });
+        return res.status(200).json({ updated: Number(result.rowsAffected) });
+      }
       const id = getId(req, body);
       if (!id) return res.status(400).json({ error:"Informe um id válido para atualizar a prebenda." });
       const allowed = ["status_envio", "ordem_linha", "valor_sustento", "valor_ferias_outros", "inss", "despesas_medicas", "irrf", "valor_liquido", "caminho_pdf", "tentativas", "codigo_erro", "ultimo_erro", "instrucao_resolucao"];
