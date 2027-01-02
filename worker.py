@@ -1350,16 +1350,54 @@ def ensure_reminders(page: Page) -> None:
                 checkbox.check(timeout=5_000)
         except Exception:
             pass
+    # Tenta abrir seção Configurações se o campo não estiver visível ainda
+    target_re = re.compile(r"a cada 14 dias", re.I)
     frequency = locator_candidates(page, "reminder_frequency")
+    if frequency is None:
+        try:
+            cfg_btn = page.get_by_role("button", name=re.compile(r"^configurações$", re.I)).first
+            if cfg_btn.count() and cfg_btn.is_visible():
+                cfg_btn.click(timeout=5_000)
+                page.wait_for_timeout(400)
+            frequency = locator_candidates(page, "reminder_frequency")
+        except Exception:
+            frequency = None
     if frequency is not None:
         try:
-            if frequency.evaluate("element => element.tagName.toLowerCase()") == "select":
+            tag = frequency.evaluate("element => element.tagName.toLowerCase()")
+            if tag == "select":
                 for option in frequency.locator("option").all():
-                    if re.search(r"a cada 3 dias", option.inner_text(), re.I):
+                    if target_re.search(option.inner_text()):
                         frequency.select_option(value=option.get_attribute("value"), timeout=5_000)
-                        break
+                        rastrear("[CONFIG] Lembrete automático configurado: A cada 14 dias")
+                        return
+            else:
+                frequency.click(timeout=5_000)
+                page.wait_for_timeout(300)
+                opt = page.get_by_role("option", name=target_re).first
+                if not opt.count() or not opt.is_visible():
+                    opt = page.get_by_text(target_re).last
+                if opt.count() and opt.is_visible():
+                    opt.click(timeout=5_000)
+                    rastrear("[CONFIG] Lembrete automático configurado: A cada 14 dias")
+                    return
         except Exception:
             pass
+    # Fallback direto pelo rótulo visível da Clicksign ("Enviar lembretes automaticamente")
+    try:
+        lbl = page.get_by_text(re.compile(r"enviar lembretes automaticamente", re.I)).first
+        if lbl.count() and lbl.is_visible():
+            container = lbl.locator("xpath=ancestor::div[1]")
+            trigger = container.locator("button, [role='combobox'], input").first
+            if trigger.count() and trigger.is_visible():
+                trigger.click(timeout=5_000)
+                page.wait_for_timeout(300)
+                opt = page.get_by_text(target_re).last
+                if opt.count() and opt.is_visible():
+                    opt.click(timeout=5_000)
+                    rastrear("[CONFIG] Lembrete automático configurado: A cada 14 dias")
+    except Exception:
+        pass
 
 
 class DispatchMayHaveSucceeded(RuntimeError):
