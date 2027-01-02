@@ -12,6 +12,10 @@ on:
         required: false
         default: "50"
         type: string
+      somente_ids:
+        description: "IDs específicos separados por vírgula (envia apenas os selecionados)"
+        required: false
+        type: string
 
 concurrency:
   group: clicksign-enviar
@@ -58,5 +62,6 @@ jobs:
           PLANILHA_WEBHOOK_TOKEN: ${{ secrets.PLANILHA_WEBHOOK_TOKEN }}
           COMPETENCIA_ID: ${{ inputs.competencia_id }}
           LOTE_LIMITE: ${{ inputs.limite_lote }}
+          SOMENTE_IDS: ${{ inputs.somente_ids }}
           PLAYWRIGHT_HEADLESS: "1"
         run: python worker.py --enviar

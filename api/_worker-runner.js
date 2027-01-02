@@ -42,7 +42,7 @@ async function recordWorkerFailure(message) {
   } catch {}
 }
 
-async function dispararGitHubAction(action) {
+async function dispararGitHubAction(action, extraInputs = {}) {
   const token = (process.env.GITHUB_TOKEN || "").trim();
   if (!token) {
     throw new Error("GITHUB_TOKEN não configurado nas Environment Variables da Vercel.");
@@ -59,6 +59,9 @@ async function dispararGitHubAction(action) {
   }
   if (action === "--enviar") {
     inputs.limite_lote = String(process.env.LOTE_LIMITE || "50");
+    if (extraInputs && extraInputs.somente_ids) {
+      inputs.somente_ids = String(extraInputs.somente_ids);
+    }
   }
 
   const response = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflowFile}/dispatches`, {
@@ -85,9 +88,9 @@ async function dispararGitHubAction(action) {
   return { started: true, remote: true, workflow: workflowFile, repo, ref };
 }
 
-export async function iniciarWorker(action) {
+export async function iniciarWorker(action, extraInputs = {}) {
   if (!["--enviar", "--sincronizar"].includes(action)) throw new TypeError("Ação de worker não suportada.");
-  if (process.env.VERCEL) return dispararGitHubAction(action);
+  if (process.env.VERCEL) return dispararGitHubAction(action, extraInputs);
 
   let lockHandle;
   let ownsLock = false;

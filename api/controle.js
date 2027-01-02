@@ -104,6 +104,25 @@ export default async function handler(req, res) {
         }
       }
 
+      if (body.action === "enviar_selecionados") {
+        const cleanIds = Array.isArray(body.ids)
+          ? [...new Set(body.ids.map((x) => Number(x)).filter((x) => Number.isSafeInteger(x) && x > 0))]
+          : [];
+        if (!cleanIds.length) return res.status(400).json({ error: "Selecione pelo menos 1 recibo." });
+        const compId = body.competencia_id ? Number(body.competencia_id) : null;
+        const placeholders = cleanIds.map(() => "?").join(",");
+        await db.execute({
+          sql: `UPDATE prebendas_mensais SET status_envio='PENDENTE', tentativas=0, codigo_erro=NULL, ultimo_erro=NULL, instrucao_resolucao=NULL WHERE id IN (${placeholders})`,
+          args: cleanIds,
+        });
+        await db.execute({
+          sql: "UPDATE controle_robo SET ativo=1, status='RODANDO', competencia_id=COALESCE(?, competencia_id), mensagem_status=?, atualizado_em=CURRENT_TIMESTAMP WHERE id=1",
+          args: [compId, `Disparando ${cleanIds.length} recibo(s) selecionado(s)...`],
+        });
+        const worker = await iniciarWorker("--enviar", { somente_ids: cleanIds.join(",") });
+        return res.status(200).json({ ok: true, total_selecionados: cleanIds.length, worker });
+      }
+
       const currentResult = await db.execute("SELECT ativo, parar_na_linha, parar_ate_linha, modo_erro, continuar_no_erro, modo_visivel, cadastrar_novo_signatario, status, competencia_id, mensagem_status FROM controle_robo WHERE id = 1");
       const current = currentResult.rows[0] || { ativo:0, parar_na_linha:null, parar_ate_linha:null, modo_erro:"CONTINUAR", continuar_no_erro:1, modo_visivel:1, cadastrar_novo_signatario:1, status:"PAUSADO", competencia_id:null, mensagem_status:null };
       const activeValue = body.ativo ?? body.active;

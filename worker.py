@@ -2236,8 +2236,16 @@ def process_pending(connection: sqlite3.Connection, page: Page, control: sqlite3
         log("fila pendente elegível", 0)
         return 0, 0
 
+    somente_ids_raw = (os.getenv("SOMENTE_IDS") or "").strip()
+    only_ids: set[int] = set()
+    if somente_ids_raw:
+        only_ids = {int(tok) for tok in re.split(r"[,\s;]+", somente_ids_raw) if tok.isdigit()}
+        if only_ids:
+            rows = [r for r in rows if int(r["id"]) in only_ids]
+            log(f"aplicando SOMENTE_IDS: {len(rows)} recibo(s) selecionado(s)")
+
     lote_limite_raw = (os.getenv("LOTE_LIMITE") or "").strip()
-    if lote_limite_raw:
+    if lote_limite_raw and not only_ids:
         try:
             lote_limite = int(lote_limite_raw)
             if lote_limite > 0 and len(rows) > lote_limite:
@@ -2276,7 +2284,7 @@ def process_pending(connection: sqlite3.Connection, page: Page, control: sqlite3
                 stop_message = "Fila interrompida no primeiro erro conforme configuração."
                 break
             continue
-        if cutoff and line is not None and line > int(cutoff):
+        if not only_ids and cutoff and line is not None and line > int(cutoff):
             stop_message = f"Limite da linha {int(cutoff)} atingido; os recibos restantes continuam pendentes."
             log("limite de linha atingido", int(cutoff))
             break
