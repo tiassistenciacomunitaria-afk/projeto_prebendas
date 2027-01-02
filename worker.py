@@ -360,8 +360,8 @@ SELECTORS: dict[str, list[tuple[str, Any]]] = {
         ("text", re.compile(r"^baixar xlsx$", re.I)),
     ],
     "final_send_confirm": [
-        ("role", ("button", re.compile(r"^(confirmar envio|confirmar|enviar documento)$", re.I))),
-        ("text", re.compile(r"^(confirmar envio|confirmar|enviar documento)$", re.I)),
+        ("role", ("button", re.compile(r"^(confirmar envio|confirmar|enviar documento|enviar agora|enviar envelope|enviar|sim,?\s*enviar)$", re.I))),
+        ("text", re.compile(r"^(confirmar envio|confirmar|enviar documento|enviar agora|enviar envelope|sim,?\s*enviar)$", re.I)),
     ],
     "pending_status": [
         ("text", re.compile(r"^(em andamento|aguardando assinatura|pendente|in progress)$", re.I)),
@@ -1369,8 +1369,13 @@ class DispatchMayHaveSucceeded(RuntimeError):
 
 
 def wait_for_dispatch_confirmation(page: Page, original_folder: str, fallback_reference: str) -> str:
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 25
+    initial_url = page.url
+    modal_clicked = False
     while time.monotonic() < deadline:
+        # Se o modal de confirmação abrir depois do clique em finishEnvelopeButton, clica nele
+        if not modal_clicked:
+            modal_clicked = confirmar_modal_envio(page, wait_seconds=0.4)
         confirmation = locator_candidates(page, "send_confirmation")
         if confirmation is not None:
             try:
@@ -1378,12 +1383,25 @@ def wait_for_dispatch_confirmation(page: Page, original_folder: str, fallback_re
             except Exception:
                 confirmation_text = ""
             if re.search(r"documento(s)? enviado(s)?|envelope enviado|enviado para assinatura|envio realizado", confirmation_text, re.I):
+                rastrear("[ETAPA 8] Confirmação visual de envio detectada")
                 return extract_envelope_reference(page, original_folder) or fallback_reference
+        # Se saiu da tela de criação (/envelopes/.../new ou rascunho) e mostrou status "Em processo"
+        cur_url = page.url
+        if cur_url != initial_url and re.search(r"/folders/|/dashboard|/sent", cur_url, re.I):
+            rastrear(f"[ETAPA 8] Redirecionamento pós-envio detectado: {urlparse(cur_url).path}")
+            return extract_envelope_reference(page, original_folder) or fallback_reference
         page.wait_for_timeout(500)
-    reference = extract_envelope_reference(page, original_folder)
-    if reference:
-        return reference
-    raise DispatchMayHaveSucceeded(fallback_reference)
+    try:
+        parsed_url = urlparse(page.url)
+        btn_texts = [
+            re.sub(r"\s+", " ", (b.inner_text() or "").strip())[:40]
+            for b in page.locator("button:visible").all()[:15]
+        ]
+        n_dialogs = page.locator('[role="dialog"]:visible, [aria-modal="true"]:visible').count()
+        rastrear(f"[DIAG ENVIO] path={parsed_url.path} dialogs={n_dialogs} modal_clicked={modal_clicked} buttons={[t for t in btn_texts if t]}")
+    except Exception:
+        pass
+    raise RuntimeError("Clicksign não confirmou o envio do envelope (evitado falso positivo)")
 
 
 def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
@@ -1807,19 +1825,24 @@ def ensure_custom_checkbox_checked(page: Page, checkbox: Locator) -> None:
         raise RuntimeError("checkbox Receber o documento finalizado não foi marcado")
 
 
-def confirmar_modal_envio(page: Page) -> None:
-    dialogs = page.locator('[role="dialog"], [aria-modal="true"]')
-    try:
-        for index in range(min(dialogs.count(), 4)):
-            dialog = dialogs.nth(index)
-            if not dialog.is_visible():
-                continue
-            confirm = locator_candidates(dialog, "final_send_confirm")
-            if confirm is not None and not confirm.is_disabled():
-                confirm.click(timeout=8_000)
-                return
-    except Exception:
-        return
+def confirmar_modal_envio(page: Page, wait_seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + max(wait_seconds, 0.2)
+    while time.monotonic() < deadline:
+        dialogs = page.locator('[role="dialog"], [aria-modal="true"]')
+        try:
+            for index in range(min(dialogs.count(), 4)):
+                dialog = dialogs.nth(index)
+                if not dialog.is_visible():
+                    continue
+                confirm = locator_candidates(dialog, "final_send_confirm")
+                if confirm is not None and not confirm.is_disabled():
+                    confirm.click(timeout=8_000)
+                    rastrear("[ETAPA 8] Modal de confirmação de envio clicado")
+                    return True
+        except Exception:
+            pass
+        page.wait_for_timeout(250)
+    return False
 
 
 def native_button_is_disabled(button: Locator) -> bool:
