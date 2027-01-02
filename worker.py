@@ -2632,18 +2632,20 @@ def report_row_matches(row: dict[str, Any], item: Any, competency: Any = None) -
     stem_normalized = normalize_report_value(Path(filename).stem)
     missionary_name = normalize_report_value(row_value(item, "nome", ""))
     # Exige a competência (ex.: "agosto 2026") no nome do documento para NUNCA misturar meses!
+    doc_clean = re.sub(r"[^a-z0-9]+", " ", document_name).strip()
     comp_mes = normalize_report_value(row_value(competency, "mes", "")) if competency else ""
     comp_ano = normalize_report_value(row_value(competency, "ano", "")) if competency else ""
-    comp_token = f"{comp_mes} {comp_ano}".strip()
+    comp_token = re.sub(r"[^a-z0-9]+", " ", f"{comp_mes} {comp_ano}").strip()
     if document_name:
-        if comp_token and comp_token not in document_name:
+        if comp_token and comp_token not in doc_clean:
             return False
+        name_clean = re.sub(r"[^a-z0-9]+", " ", missionary_name).strip()
         return bool(
             document_name == filename_normalized
             or document_name == stem_normalized
             or (filename_normalized and filename_normalized in document_name)
             or (stem_normalized and stem_normalized in document_name)
-            or (comp_token and missionary_name and missionary_name in document_name)
+            or (comp_token and name_clean and name_clean in doc_clean)
         )
     # Sem nome do documento, nunca cruza só por e-mail quando há competência definida
     if comp_token:
