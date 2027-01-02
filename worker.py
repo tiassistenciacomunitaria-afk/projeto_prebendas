@@ -1390,40 +1390,69 @@ def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
     rastrear("[ETAPA 3] Clicando em Adicionar documentos e anexando PDF via file_chooser")
 
     def try_direct_file_input() -> bool:
-        try:
-            file_inputs = page.locator('input[type="file"]')
-            if file_inputs.count() > 0:
-                file_inputs.first.set_input_files(str(pdf_path.resolve()), timeout=10_000)
-                rastrear("[ETAPA 3] PDF anexado diretamente via input[type=file]")
-                return True
-        except Exception:
-            pass
+        for scope in [page, *page.frames]:
+            try:
+                file_inputs = scope.locator('input[type="file"]')
+                if file_inputs.count() > 0:
+                    file_inputs.first.set_input_files(str(pdf_path.resolve()), timeout=10_000)
+                    rastrear("[ETAPA 3] PDF anexado diretamente via input[type=file]")
+                    return True
+            except Exception:
+                pass
         return False
 
-    def select_file(trigger: Locator) -> None:
-        with page.expect_file_chooser(timeout=15_000) as chooser_info:
-            trigger.click(timeout=15_000)
+    def select_file(trigger: Locator, force: bool = False) -> None:
+        with page.expect_file_chooser(timeout=12_000) as chooser_info:
+            trigger.click(timeout=12_000, force=force)
         chooser_info.value.set_files(str(pdf_path.resolve()))
 
     if try_direct_file_input():
         return
 
+    fechar_modais_promocionais(page)
     upload_area = locator_candidates(page, "upload_trigger")
     if upload_area is None:
         add_documents = wait_for_candidate(page, "new_envelope", 15_000)
         if add_documents is None:
             raise RuntimeError("botão Adicionar documentos não encontrado no dashboard Clicksign")
         try:
-            select_file(add_documents)
+            select_file(add_documents, force=False)
             return
         except PlaywrightTimeoutError:
             if try_direct_file_input():
                 return
+            # Tenta clicar com force=True caso haja overlay/tooltip bloqueando o clique normal
+            try:
+                add_documents.click(timeout=6_000, force=True)
+                page.wait_for_timeout(1_500)
+                if try_direct_file_input():
+                    return
+            except Exception:
+                pass
 
-    upload_area = wait_for_candidate(page, "upload_trigger", 20_000)
+    upload_area = wait_for_candidate(page, "upload_trigger", 10_000)
     if upload_area is None:
         if try_direct_file_input():
             return
+        # Fallback: dentro de /folders/<id> a Clicksign pode ter sidebar diferente;
+        # tenta abrir o envelope pelo dashboard e selecionar a pasta depois em Pasta atual.
+        if "/folders/" in page.url:
+            acc_id = (
+                os.getenv("CLICKSIGN_ACCOUNT_ID", "").strip()
+                or clicksign_account_id_from_url(page.url)
+                or DEFAULT_CLICKSIGN_ACCOUNT_ID
+            )
+            rastrear("[ETAPA 3] Voltando ao dashboard para abrir upload (pasta será confirmada em Pasta atual)")
+            page.goto(f"https://app.clicksign.com/app/dashboard/accounts/{acc_id}/dashboard", wait_until="domcontentloaded", timeout=45_000)
+            fechar_modais_promocionais(page)
+            dash_btn = wait_for_candidate(page, "new_envelope", 15_000)
+            if dash_btn is not None:
+                try:
+                    select_file(dash_btn, force=True)
+                    return
+                except PlaywrightTimeoutError:
+                    if try_direct_file_input():
+                        return
         try:
             parsed_url = urlparse(page.url)
             btn_texts = [
@@ -1438,7 +1467,7 @@ def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
             pass
         raise RuntimeError("área de upload não encontrada")
     try:
-        select_file(upload_area)
+        select_file(upload_area, force=False)
     except PlaywrightTimeoutError as error:
         if try_direct_file_input():
             return
