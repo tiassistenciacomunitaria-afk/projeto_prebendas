@@ -98,7 +98,7 @@ function writeReceipt(row, outputPath, month, year) {
     const hLine = (y, lw = 1.0) => document.moveTo(left, y).lineTo(left + W, y).lineWidth(lw).strokeColor("#000000").stroke();
     const vLine = (x, y1, y2, lw = 1.0) => document.moveTo(x, y1).lineTo(x, y2).lineWidth(lw).strokeColor("#000000").stroke();
 
-    const missao = row.local_casa || row.nome_missao || "";
+    const missao = row.nome_missao || row.local_casa || "";
     const sustento = Number(row.valor_sustento || 0);
     const despMed = Number(row.despesas_medicas || 0);
     const inss = Number(row.inss || 0);
