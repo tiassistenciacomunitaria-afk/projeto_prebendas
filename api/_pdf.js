@@ -74,7 +74,11 @@ function formatDate(value) {
 
 function writeReceipt(row, outputPath, month, year) {
   return new Promise((resolve, reject) => {
-    const document = new PDFDocument({ size:"A4", margins:{ top:48, bottom:48, left:50, right:50 }, info:{ Title:"Recibo de Prebenda Pastoral", Author:"Sistema de Gestão de Prebendas" } });
+    const document = new PDFDocument({
+      size: "A4",
+      margins: { top: 44, bottom: 44, left: 42, right: 42 },
+      info: { Title: "Recibo de Prebenda Pastoral", Author: "Comunidade Católica Shalom" },
+    });
     const chunks = [];
     let settled = false;
     const fail = (error) => { if (!settled) { settled = true; reject(error); } };
@@ -82,83 +86,121 @@ function writeReceipt(row, outputPath, month, year) {
     document.once("error", fail);
     document.once("end", () => { if (!settled) { settled = true; resolve(Buffer.concat(chunks)); } });
 
-    let y = 48;
-    const usefulWidth = 495;
-    const drawRule = (atY, color = "#dbe3ee") => document.moveTo(50, atY).lineTo(545, atY).lineWidth(0.7).strokeColor(color).stroke();
-    const drawSection = (label) => {
-      document.font("Helvetica-Bold").fontSize(11).fillColor("#102b52")
-        .text(label.toLocaleUpperCase("pt-BR"), 50, y, { width:usefulWidth, align:"left", lineBreak:false });
-      y += 20;
-    };
-    const drawAmount = (label, value, bold = false) => {
-      document.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10).fillColor(bold ? "#102b52" : "#243247")
-        .text(label, 50, y, { width:340, align:"left", lineBreak:false });
-      document.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10).fillColor(bold ? "#102b52" : "#243247")
-        .text(formatMoney(value), 395, y, { width:150, align:"right", lineBreak:false });
-      y += 18;
-    };
+    const left = 42;
+    const W = 511.28; // A4 width (595.28) - 2*42
+    const mid = left + W / 2;
+    const strokeBox = (x, y, w, h, lw = 1.6) => document.rect(x, y, w, h).lineWidth(lw).strokeColor("#000000").stroke();
+    const hLine = (y, lw = 1.0) => document.moveTo(left, y).lineTo(left + W, y).lineWidth(lw).strokeColor("#000000").stroke();
+    const vLine = (x, y1, y2, lw = 1.0) => document.moveTo(x, y1).lineTo(x, y2).lineWidth(lw).strokeColor("#000000").stroke();
 
-    document.font("Helvetica-Bold").fontSize(18).fillColor("#102b52")
-      .text("RECIBO DE PREBENDA PASTORAL", 50, y, { width:usefulWidth, align:"center", characterSpacing:0.3, lineBreak:false });
-    y += 30;
-    document.font("Helvetica").fontSize(10).fillColor("#526175")
-      .text(`Referência: ${month}/${year}    ·    Data do recibo: ${formatDate(row.data_recibo)}`, 50, y, { width:usefulWidth, align:"center", lineBreak:false });
-    y += 25; drawRule(y); y += 20;
+    const missao = row.local_casa || row.nome_missao || "";
+    const sustento = Number(row.valor_sustento || 0);
+    const despMed = Number(row.despesas_medicas || 0);
+    const inss = Number(row.inss || 0);
+    const outros = Number(row.valor_ferias_outros || 0);
+    const irrf = Number(row.irrf || 0);
+    const totalProventos = sustento + despMed + inss + outros;
+    const totalDescontos = despMed + inss + irrf;
+    const liquido = sustento + outros - irrf;
 
-    document.font("Helvetica-Bold").fontSize(11).fillColor("#102b52")
-      .text("DADOS DO MISSIONÁRIO", 50, y, { width:usefulWidth, align:"left", lineBreak:false });
-    y += 19;
-    const identity = [
-      ["Nome completo", row.nome || ""],
-      ["CPF", formatCpf(row.cpf)],
-      ["PIS/PASEP/NIT", row.pis_nit || "Não informado"],
-      ["Missão / Casa Comunitária", row.local_casa || row.nome_missao || "Não informada"],
-      ["E-mail", row.email_principal || "Não informado"],
-    ];
-    for (const [label, value] of identity) {
-      document.font("Helvetica").fontSize(9).fillColor("#243247")
-        .text(`${label}: ${value}`, 50, y, { width:usefulWidth, align:"left", lineBreak:false });
-      y += 18;
+    let y = 52;
+
+    // 1. Cabeçalho: RECIBO DE PREBENDA / Referência
+    strokeBox(left, y, W, 50, 1.8);
+    document.font("Helvetica-Bold").fontSize(17).fillColor("#000000")
+      .text("RECIBO DE PREBENDA", left, y + 7, { width: W, align: "center", lineBreak: false });
+    hLine(y + 30, 1.2);
+    document.font("Helvetica-Bold").fontSize(10.5).fillColor("#000000")
+      .text(`Referência: `, left, y + 35, { width: W / 2 - 2, align: "right", lineBreak: false });
+    document.font("Helvetica").fontSize(10.5).fillColor("#000000")
+      .text(`${month}/${year}`, left + W / 2 + 2, y + 35, { width: W / 2 - 2, align: "left", lineBreak: false });
+    y += 74;
+
+    // 2. FONTE PAGADORA
+    strokeBox(left, y, W, 52, 1.8);
+    document.font("Helvetica-Bold").fontSize(15).fillColor("#000000")
+      .text("FONTE PAGADORA", left, y + 7, { width: W, align: "center", lineBreak: false });
+    hLine(y + 30, 1.2);
+    vLine(mid, y + 30, y + 52, 1.0);
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("Nome: ", left + 8, y + 36, { continued: true }).font("Helvetica").text("Comunidade Católica Shalom");
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("CNPJ: ", mid + 8, y + 36, { continued: true }).font("Helvetica").text("07.044.456/0001-00");
+    y += 76;
+
+    // 3. BENEFICIÁRIO
+    strokeBox(left, y, W, 72, 1.8);
+    document.font("Helvetica-Bold").fontSize(15).fillColor("#000000")
+      .text("BENEFICIÁRIO", left, y + 7, { width: W, align: "center", lineBreak: false });
+    hLine(y + 30, 1.2);
+    vLine(mid, y + 30, y + 72, 1.0);
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("NOME: ", left + 8, y + 37, { continued: true, width: W / 2 - 16 }).font("Helvetica").text(String(row.nome || ""));
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("CPF: ", left + 8, y + 53, { continued: true }).font("Helvetica").text(formatCpf(row.cpf));
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("LOCAL: ", mid + 8, y + 37, { continued: true, width: W / 2 - 16 }).font("Helvetica").text(missao);
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text("Insc. PIS/PASEP/NIT: ", mid + 8, y + 53, { continued: true }).font("Helvetica").text(row.pis_nit || "");
+    y += 108;
+
+    // 4. DISCRIMINAÇÃO DE VALORES
+    const discH = 166;
+    strokeBox(left, y, W, discH, 1.8);
+    document.font("Helvetica-Bold").fontSize(15).fillColor("#000000")
+      .text("DISCRIMINAÇÃO DE VALORES", left, y + 7, { width: W, align: "center", lineBreak: false });
+    hLine(y + 30, 1.2);
+    document.font("Helvetica-Bold").fontSize(11).fillColor("#000000")
+      .text("Provento", left, y + 36, { width: W / 2, align: "center", lineBreak: false })
+      .text("Descontos", mid, y + 36, { width: W / 2, align: "center", lineBreak: false });
+    hLine(y + 54, 1.2);
+    vLine(mid, y + 30, y + 144, 1.0);
+
+    // Coluna Provento
+    document.font("Helvetica").fontSize(10).fillColor("#000000")
+      .text(`Sustento Pastoral: ${formatMoney(sustento)}`, left + 8, y + 64, { width: W / 2 - 16, lineBreak: false })
+      .text(`Despesas Médicas: ${formatMoney(despMed)}`, left + 8, y + 79, { width: W / 2 - 16, lineBreak: false })
+      .text(`INSS Cont. Individual 11%: ${formatMoney(inss)}`, left + 8, y + 94, { width: W / 2 - 16, lineBreak: false })
+      .text(`Outros: ${formatMoney(outros)}`, left + 8, y + 109, { width: W / 2 - 16, lineBreak: false });
+
+    // Coluna Descontos
+    document.font("Helvetica").fontSize(10).fillColor("#000000")
+      .text(`Despesas Médicas a repassar: ${formatMoney(despMed)}`, mid + 8, y + 76, { width: W / 2 - 16, lineBreak: false })
+      .text(`INSS a Repassar: ${formatMoney(inss)}`, mid + 8, y + 91, { width: W / 2 - 16, lineBreak: false });
+    if (irrf > 0) {
+      document.font("Helvetica").fontSize(10).fillColor("#000000")
+        .text(`IRRF: ${formatMoney(irrf)}`, mid + 8, y + 106, { width: W / 2 - 16, lineBreak: false });
     }
-    drawRule(y); y += 20;
 
-    drawSection("Proventos");
-    drawAmount("Sustento Pastoral", row.valor_sustento);
-    drawAmount("Férias / Outros", row.valor_ferias_outros);
-    drawAmount("INSS 11% (informativo)", row.inss);
-    drawAmount("Despesas Médicas (informativo)", row.despesas_medicas);
-    const totalProventos = Number(row.valor_sustento || 0) + Number(row.valor_ferias_outros || 0) + Number(row.inss || 0) + Number(row.despesas_medicas || 0);
-    drawRule(y); y += 8; drawAmount("TOTAL DOS PROVENTOS", totalProventos, true); y += 14;
+    // Linha de totais
+    hLine(y + 124, 1.0);
+    document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
+      .text(`TOTAL: ${formatMoney(totalProventos)}`, left + 8, y + 130, { width: W / 2 - 16, lineBreak: false })
+      .text(`TOTAL: ${formatMoney(totalDescontos)}`, mid + 8, y + 130, { width: W / 2 - 16, lineBreak: false });
 
-    drawSection("Descontos a repassar");
-    drawAmount("INSS a Repassar", row.inss);
-    drawAmount("Despesas Médicas a Repassar", row.despesas_medicas);
-    drawAmount("IRRF", row.irrf);
-    const totalDescontos = Number(row.inss || 0) + Number(row.despesas_medicas || 0) + Number(row.irrf || 0);
-    drawRule(y); y += 8; drawAmount("TOTAL DOS DESCONTOS", totalDescontos, true);
+    // Valor líquido a receber
+    hLine(y + 144, 1.2);
+    document.font("Helvetica-Bold").fontSize(10.5).fillColor("#000000")
+      .text(`Valor líquido a receber: ${formatMoney(liquido)}`, left, y + 150, { width: W - 10, align: "right", lineBreak: false });
+    y += discH + 28;
 
-    const liquido = Number(row.valor_sustento || 0) + Number(row.valor_ferias_outros || 0) - Number(row.irrf || 0);
-    y += 20;
-    document.roundedRect(50, y, usefulWidth, 48, 7).fillAndStroke("#edf4ff", "#c9dbf5");
-    document.font("Helvetica-Bold").fontSize(11).fillColor("#102b52")
-      .text("VALOR LÍQUIDO A RECEBER", 65, y + 17, { width:300, align:"left", lineBreak:false });
-    document.font("Helvetica-Bold").fontSize(15).fillColor("#102b52")
-      .text(formatMoney(liquido), 380, y + 15, { width:150, align:"right", lineBreak:false });
-    y += 70;
+    // 5. QUITAÇÃO
+    strokeBox(left, y, W, 128, 1.8);
+    document.font("Helvetica-Bold").fontSize(15).fillColor("#000000")
+      .text("QUITAÇÃO", left, y + 7, { width: W, align: "center", lineBreak: false });
+    hLine(y + 30, 1.2);
+    vLine(mid, y + 30, y + 52, 1.0);
+    document.font("Helvetica").fontSize(10).fillColor("#000000")
+      .text(`LOCAL: ${missao}`, left + 8, y + 36, { width: W / 2 - 16, lineBreak: false })
+      .text(`Data: ${formatDate(row.data_recibo)}`, mid + 8, y + 36, { width: W / 2 - 16, lineBreak: false });
+    hLine(y + 52, 1.2);
 
-    document.font("Helvetica").fontSize(9).fillColor("#526175")
-      .text(`Local / Missão: ${row.local_casa || row.nome_missao || "________________"}`, 50, y, { width:usefulWidth, align:"left", lineBreak:false });
-    y += 20;
-    document.text(`Data: ${formatDate(row.data_recibo)}`, 50, y, { width:usefulWidth, align:"left", lineBreak:false });
-    y += 34;
-    const signY = y;
-    document.moveTo(50, signY).lineTo(545, signY).lineWidth(0.8).strokeColor("#8391a5").stroke();
-    y += 14;
-    document.font("Helvetica-Bold").fontSize(9).fillColor("#526175")
-      .text("ASSINATURA DIGITAL · CLICKSIGN", 50, y, { width:usefulWidth, align:"center", lineBreak:false });
-    y += 20;
-    document.font("Helvetica").fontSize(8).fillColor("#7d8998")
-      .text("Documento emitido pelo Sistema de Gestão de Prebendas.", 50, y, { width:usefulWidth, align:"center", lineBreak:false });
+    // Linha de assinatura
+    document.moveTo(left + 12, y + 90).lineTo(left + W - 12, y + 90).lineWidth(0.9).strokeColor("#000000").stroke();
+    document.font("Helvetica").fontSize(10).fillColor("#000000")
+      .text("Assinatura", left, y + 95, { width: W, align: "center", lineBreak: false })
+      .text(String(row.email_principal || ""), left, y + 109, { width: W, align: "center", lineBreak: false });
+
     document.end();
   });
 }

@@ -1299,7 +1299,17 @@ def select_current_folder(page: Page, folder_reference: str) -> None:
     if not folder_reference:
         return
     parsed = urlparse(folder_reference)
-    desired = unquote(parsed.path.rstrip("/").rsplit("/", 1)[-1]) if parsed.scheme else folder_reference.strip()
+    if parsed.scheme in {"http", "https"}:
+        desired = unquote(parsed.path.rstrip("/").rsplit("/", 1)[-1])
+        if desired.isdigit():
+            rastrear(f"[PASTA] Pasta aberta diretamente pela URL (id={desired})")
+            return
+        segments = [desired] if desired else []
+    else:
+        segments = [part.strip() for part in folder_reference.split("/") if part.strip()]
+    if not segments:
+        return
+    desired_leaf = segments[-1]
     dropdown = locator_candidates(page, "folder_current")
     if dropdown is None:
         return
@@ -1309,16 +1319,26 @@ def select_current_folder(page: Page, folder_reference: str) -> None:
             for option in dropdown.locator("option").all():
                 label = option.inner_text().strip()
                 option_value = option.get_attribute("value") or ""
-                if desired.lower() in label.lower() or (parsed.scheme and folder_reference.rstrip("/") in option_value):
+                if desired_leaf.lower() in label.lower() or (parsed.scheme and folder_reference.rstrip("/") in option_value):
                     dropdown.select_option(value=option_value, timeout=5_000)
+                    rastrear(f"[PASTA] Pasta selecionada: {desired_leaf}")
                     return
         else:
             dropdown.click(timeout=5_000)
-            option = page.get_by_role("option", name=re.compile(re.escape(desired), re.I)).first
-            if option.count() and option.is_visible():
-                option.click(timeout=5_000)
+            page.wait_for_timeout(400)
+            for seg in segments:
+                pattern = re.compile(re.escape(seg), re.I)
+                target = page.get_by_role("option", name=pattern).first
+                if not target.count() or not target.is_visible():
+                    target = page.get_by_role("menuitem", name=pattern).first
+                if not target.count() or not target.is_visible():
+                    target = page.get_by_text(pattern).last
+                if target.count() and target.is_visible():
+                    target.click(timeout=5_000)
+                    page.wait_for_timeout(350)
+            rastrear(f"[PASTA] Tentativa de navegação em pasta concluída: {' / '.join(segments)}")
     except Exception:
-        # Direct navigation to the configured folder remains the safe fallback.
+        rastrear("[PASTA] Aviso: não foi possível confirmar seleção de pasta automaticamente")
         return
 
 
@@ -1895,6 +1915,34 @@ def load_clicksign_session_from_r2() -> dict[str, Any] | None:
     return None
 
 
+def notify_sheet_sent(item: Any) -> bool:
+    """Notifica o Google Apps Script da planilha para marcar enviado em Validacao de assinatura e Cadastro de Pessoa."""
+    url = (os.getenv("APPS_SCRIPT_PLANILHA_URL") or "").strip()
+    token = (os.getenv("PLANILHA_WEBHOOK_TOKEN") or "").strip()
+    if not url or not token:
+        return False
+    try:
+        payload = {
+            "token": token,
+            "action": "marcar_enviado",
+            "nome": str(item["nome"] or "").strip(),
+            "cpf": re.sub(r"\D", "", str(item["cpf"] or "")),
+        }
+        req = Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(req, timeout=15) as resp:
+            if 200 <= resp.status < 300:
+                rastrear("[PLANILHA] Envio registrado via Apps Script")
+                return True
+    except Exception as err:
+        rastrear(f"[PLANILHA] Aviso: não foi possível registrar na planilha ({type(err).__name__})")
+    return False
+
+
 def save_clicksign_session_to_r2(context: Any) -> bool:
     if not r2_configured() or context is None:
         return False
@@ -2142,6 +2190,7 @@ def process_pending(connection: sqlite3.Connection, page: Page, control: sqlite3
                 success = True
                 set_worker_message(connection, "Enviado com sucesso; aguardando assinatura.")
                 log("envio confirmado", processed)
+                notify_sheet_sent(item)
                 break
             except DispatchMayHaveSucceeded as error:
                 connection.execute(

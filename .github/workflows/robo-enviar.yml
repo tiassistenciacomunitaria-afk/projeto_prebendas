@@ -54,6 +54,8 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          APPS_SCRIPT_PLANILHA_URL: ${{ secrets.APPS_SCRIPT_PLANILHA_URL }}
+          PLANILHA_WEBHOOK_TOKEN: ${{ secrets.PLANILHA_WEBHOOK_TOKEN }}
           COMPETENCIA_ID: ${{ inputs.competencia_id }}
           LOTE_LIMITE: ${{ inputs.limite_lote }}
           PLAYWRIGHT_HEADLESS: "1"

@@ -1,4 +1,5 @@
 import { ensureTables, getBody, getClient, getId, sendError } from "./_db.js";
+import { fetchSheetTabRows, pickField, rowsToObjects } from "./_sheets.js";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const editableFields = {
@@ -53,6 +54,69 @@ export default async function handler(req, res) {
     const body = getBody(req);
     if (req.method === "POST") {
       if (!body || typeof body !== "object" || Array.isArray(body)) return res.status(400).json({ error: "Corpo JSON inválido." });
+      if (body.action === "sync_planilha") {
+        const tabs = Array.isArray(body.abas) && body.abas.length
+          ? body.abas.map((t) => String(t || "").trim()).filter(Boolean)
+          : ["Cadastro de Pessoa"];
+        let criadas = 0; let atualizadas = 0; let ignoradas = 0; const erros_abas = [];
+        for (const tabName of tabs) {
+          try {
+            const rows = await fetchSheetTabRows(tabName, body.url_planilha);
+            const objs = rowsToObjects(rows, ["cpf", "nome"]);
+            for (const o of objs) {
+              const cpf = normalizeCpf(pickField(o, "cpf"));
+              const nome = pickField(o, "nome", "missionario");
+              if (!cpf || !nome) { ignoradas += 1; continue; }
+              const email = pickField(o, "email principal", "e-mail", "email");
+              const emailSec = pickField(o, "email secundario");
+              const whatsapp = pickField(o, "whatsapp", "telefone");
+              const missaoNome = pickField(o, "missao", "local casa");
+              const naoEnviar = asFlag(pickField(o, "nao enviar"), 0);
+              const ativo = asFlag(pickField(o, "ativo", "situacao ativo"), 1);
+              let missaoId = null;
+              if (missaoNome) {
+                const foundM = await db.execute({
+                  sql: "SELECT id FROM missoes WHERE lower(nome_missao) = lower(?) OR lower(local_casa) = lower(?) LIMIT 1",
+                  args: [missaoNome, missaoNome],
+                });
+                if (foundM.rows.length) missaoId = Number(foundM.rows[0].id);
+                else {
+                  const insM = await db.execute({
+                    sql: "INSERT INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
+                    args: [missaoNome, missaoNome],
+                  });
+                  missaoId = Number(insM.lastInsertRowid);
+                }
+              }
+              const existing = await db.execute({ sql: "SELECT id FROM missionarios WHERE cpf = ? LIMIT 1", args: [cpf] });
+              if (existing.rows.length) {
+                await db.execute({
+                  sql: `UPDATE missionarios SET
+                          nome = ?,
+                          email_principal = CASE WHEN ? != '' THEN ? ELSE email_principal END,
+                          email_secundario = CASE WHEN ? != '' THEN ? ELSE email_secundario END,
+                          whatsapp = CASE WHEN ? != '' THEN ? ELSE whatsapp END,
+                          missao_id = COALESCE(?, missao_id),
+                          situacao_ativo = COALESCE(?, situacao_ativo),
+                          nao_enviar_padrao = COALESCE(?, nao_enviar_padrao)
+                        WHERE id = ?`,
+                  args: [nome, email, email, emailSec, emailSec, whatsapp, whatsapp, missaoId, ativo, naoEnviar, Number(existing.rows[0].id)],
+                });
+                atualizadas += 1;
+              } else {
+                await db.execute({
+                  sql: "INSERT INTO missionarios (nome, cpf, email_principal, email_secundario, whatsapp, missao_id, situacao_ativo, nao_enviar_padrao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                  args: [nome, cpf, email || "", emailSec || null, whatsapp || null, missaoId, ativo ?? 1, naoEnviar ?? 0],
+                });
+                criadas += 1;
+              }
+            }
+          } catch (err) {
+            erros_abas.push({ aba: tabName, error: err?.message || "Erro ao ler aba." });
+          }
+        }
+        return res.status(200).json({ abas: tabs, criadas, atualizadas, ignoradas, erros_abas });
+      }
       const nome = String(body.nome || "").trim();
       const cpf = normalizeCpf(body.cpf);
       const email = String(body.email_principal || body.email || "").trim();

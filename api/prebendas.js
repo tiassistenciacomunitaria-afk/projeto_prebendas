@@ -1,4 +1,5 @@
 import { ensureTables, getBody, getClient, getId, sendError } from "./_db.js";
+import { fetchSheetTabRows, pickField, rowsToObjects } from "./_sheets.js";
 
 function normalizeCpf(value) {
   const digits = String(value ?? "").replace(/\D/g, "");
@@ -88,6 +89,90 @@ export default async function handler(req, res) {
 
     const body = getBody(req);
     if (req.method === "POST") {
+      if (body && !Array.isArray(body) && body.action === "sync_planilha") {
+        const competenciaId = Number(body.competencia_id);
+        if (!Number.isSafeInteger(competenciaId) || competenciaId < 1) return res.status(400).json({ error: "competencia_id inválido." });
+        const exists = await db.execute({ sql: "SELECT id FROM competencias WHERE id = ?", args: [competenciaId] });
+        if (!exists.rows.length) return res.status(404).json({ error: "Competência não encontrada." });
+        const tabName = String(body.aba || "Cálculo Prebenda").trim();
+        const rows = await fetchSheetTabRows(tabName, body.url_planilha);
+        const objs = rowsToObjects(rows, ["cpf", "nome", "sustento"]);
+        const registros = objs.map((o) => ({
+          ordem_linha: o._linha,
+          cpf: pickField(o, "cpf"),
+          nome: pickField(o, "nome", "missionario"),
+          email_principal: pickField(o, "email", "email principal", "e-mail"),
+          email_secundario: pickField(o, "email secundario"),
+          whatsapp: pickField(o, "whatsapp", "telefone"),
+          missao: pickField(o, "setor missao", "missao", "local casa"),
+          valor_sustento: pickField(o, "sustento pastoral", "total sustento pastoral", "sustento", "valor sustento"),
+          valor_ferias_outros: pickField(o, "outros", "ferias outros"),
+          inss: pickField(o, "inss a repassar", "inss 11", "inss"),
+          despesas_medicas: pickField(o, "despesas medicas a repassar", "despesas medicas"),
+          irrf: pickField(o, "irrf"),
+          nao_enviar: pickField(o, "nao enviar"),
+        })).filter((r) => normalizeCpf(r.cpf) && r.nome);
+        // Carrega missões, missionários e itens já existentes da competência em 3 consultas (muito mais rápido no Turso!)
+        const [allMissoes, allMissionarios, existingItems] = await Promise.all([
+          db.execute("SELECT id, lower(nome_missao) AS nm, lower(local_casa) AS lc FROM missoes"),
+          db.execute("SELECT id, cpf, nao_enviar_padrao FROM missionarios"),
+          db.execute({ sql: "SELECT id, missionario_id FROM prebendas_mensais WHERE competencia_id = ?", args: [competenciaId] }),
+        ]);
+        const missaoMap = new Map();
+        for (const m of allMissoes.rows) {
+          if (m.nm) missaoMap.set(String(m.nm), Number(m.id));
+          if (m.lc) missaoMap.set(String(m.lc), Number(m.id));
+        }
+        const missionarioMap = new Map(allMissionarios.rows.map((m) => [normalizeCpf(m.cpf), { id: Number(m.id), skip: Number(m.nao_enviar_padrao) === 1 }]));
+        const existingMap = new Map(existingItems.rows.map((r) => [Number(r.missionario_id), Number(r.id)]));
+
+        let inserted = 0; let updated = 0; let skipped = 0;
+        const stmts = [];
+        for (const record of registros) {
+          if (skipFlag(record.nao_enviar)) { skipped += 1; continue; }
+          const cpf = normalizeCpf(record.cpf);
+          if (!cpf) { skipped += 1; continue; }
+          let missionary = missionarioMap.get(cpf);
+          if (!missionary) {
+            const name = String(record.nome || "").trim();
+            if (!name) { skipped += 1; continue; }
+            const missaoKey = String(record.missao || "").trim().toLowerCase();
+            const missionId = missaoKey ? (missaoMap.get(missaoKey) || null) : null;
+            const ins = await db.execute({
+              sql: "INSERT INTO missionarios (nome, cpf, email_principal, email_secundario, whatsapp, missao_id, situacao_ativo, nao_enviar_padrao) VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
+              args: [name, cpf, String(record.email_principal || "").trim(), String(record.email_secundario || "").trim() || null, String(record.whatsapp || "").trim() || null, missionId],
+            });
+            missionary = { id: Number(ins.lastInsertRowid), skip: false };
+            missionarioMap.set(cpf, missionary);
+          }
+          if (missionary.skip) { skipped += 1; continue; }
+          const valorSustento = money(record.valor_sustento);
+          const valorFerias = money(record.valor_ferias_outros);
+          const inss = money(record.inss);
+          const despMed = money(record.despesas_medicas);
+          const irrf = money(record.irrf);
+          const valorLiquido = valorSustento + valorFerias - irrf;
+          const existingId = existingMap.get(missionary.id);
+          if (existingId) {
+            stmts.push({
+              sql: "UPDATE prebendas_mensais SET ordem_linha=?, valor_sustento=?, valor_ferias_outros=?, inss=?, despesas_medicas=?, irrf=?, valor_liquido=? WHERE id=?",
+              args: [record.ordem_linha, valorSustento, valorFerias, inss, despMed, irrf, valorLiquido, existingId],
+            });
+            updated += 1;
+          } else {
+            stmts.push({
+              sql: "INSERT INTO prebendas_mensais (competencia_id, missionario_id, ordem_linha, valor_sustento, valor_ferias_outros, inss, despesas_medicas, irrf, valor_liquido, status_envio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDENTE')",
+              args: [competenciaId, missionary.id, record.ordem_linha, valorSustento, valorFerias, inss, despMed, irrf, valorLiquido],
+            });
+            inserted += 1;
+          }
+        }
+        // Executa em lotes de 100 no Turso para ser ultra-rápido e não estourar timeout
+        for (let i = 0; i < stmts.length; i += 100) {
+          await db.batch(stmts.slice(i, i + 100), "write");
+        }
+        return res.status(200).json({ competencia_id: competenciaId, aba: tabName, lidas: registros.length, inserted, updated, skipped });
+      }
       const payload = Array.isArray(body) ? { registros:body } : body;
       if (!payload || typeof payload !== "object" || !Array.isArray(payload.registros)) return res.status(400).json({ error:"Envie registros como array e informe competencia_id." });
       const competenciaId = Number(payload.competencia_id ?? payload.registros[0]?.competencia_id);
