@@ -575,7 +575,7 @@
         const resp = await fetch("/api/prebendas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sync_planilha", competencia_id: Number(appState.selectedId), aba: "Cálculo Prebenda" }) });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Erro ao sincronizar planilha.");
-        notify(`Planilha atualizada (${data.aba}): ${data.inserted} novo(s), ${data.updated} atualizado(s), ${data.skipped} ignorado(s).`, "success");
+        notify(`Planilha atualizada (${data.aba}): ${data.inserted} novo(s), ${data.updated} atualizado(s), ${data.removidos || 0} removido(s) da fila pendente, ${data.skipped} ignorado(s).`, "success");
         await loadQueue();
       } catch (err) { notify(err.message, "error"); }
       finally { btn.disabled = false; btn.textContent = orig; window.lucide?.createIcons(); }

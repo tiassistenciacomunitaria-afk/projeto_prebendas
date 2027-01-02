@@ -129,6 +129,7 @@ export default async function handler(req, res) {
 
         let inserted = 0; let updated = 0; let skipped = 0;
         const stmts = [];
+        const presentMissionarioIds = new Set();
         for (const record of registros) {
           if (skipFlag(record.nao_enviar)) { skipped += 1; continue; }
           const cpf = normalizeCpf(record.cpf);
@@ -174,6 +175,7 @@ export default async function handler(req, res) {
             }
           }
           if (missionary.skip) { skipped += 1; continue; }
+          presentMissionarioIds.add(missionary.id);
           const valorSustento = money(record.valor_sustento);
           const valorFerias = money(record.valor_ferias_outros);
           const inss = money(record.inss);
@@ -199,7 +201,25 @@ export default async function handler(req, res) {
         for (let i = 0; i < stmts.length; i += 100) {
           await db.batch(stmts.slice(i, i + 100), "write");
         }
-        return res.status(200).json({ competencia_id: competenciaId, aba: tabName, lidas: registros.length, inserted, updated, skipped });
+        // Remove da fila APENAS itens ainda PENDENTE que não estão mais na aba Cálculo Prebenda
+        // (nunca remove ENVIADO / AGUARDANDO_ASSINATURA / ASSINADO!)
+        const pendingNow = await db.execute({
+          sql: "SELECT id, missionario_id FROM prebendas_mensais WHERE competencia_id = ? AND status_envio = 'PENDENTE'",
+          args: [competenciaId],
+        });
+        const removeIds = pendingNow.rows
+          .filter((r) => !presentMissionarioIds.has(Number(r.missionario_id)))
+          .map((r) => Number(r.id));
+        if (removeIds.length) {
+          const delStmts = removeIds.map((id) => ({
+            sql: "DELETE FROM prebendas_mensais WHERE id = ? AND status_envio = 'PENDENTE'",
+            args: [id],
+          }));
+          for (let i = 0; i < delStmts.length; i += 100) {
+            await db.batch(delStmts.slice(i, i + 100), "write");
+          }
+        }
+        return res.status(200).json({ competencia_id: competenciaId, aba: tabName, lidas: registros.length, inserted, updated, skipped, removidos: removeIds.length });
       }
       const payload = Array.isArray(body) ? { registros:body } : body;
       if (!payload || typeof payload !== "object" || !Array.isArray(payload.registros)) return res.status(400).json({ error:"Envie registros como array e informe competencia_id." });
