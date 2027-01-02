@@ -1424,6 +1424,18 @@ def upload_pdf_with_file_chooser(page: Page, pdf_path: Path) -> None:
     if upload_area is None:
         if try_direct_file_input():
             return
+        try:
+            parsed_url = urlparse(page.url)
+            btn_texts = [
+                re.sub(r"\s+", " ", (b.inner_text() or "").strip())[:40]
+                for b in page.locator("button:visible").all()[:15]
+            ]
+            btn_texts = [t for t in btn_texts if t]
+            n_files = page.locator('input[type="file"]').count()
+            n_frames = len(page.frames)
+            rastrear(f"[DIAG UPLOAD] path={parsed_url.path} file_inputs={n_files} frames={n_frames} buttons={btn_texts}")
+        except Exception:
+            pass
         raise RuntimeError("área de upload não encontrada")
     try:
         select_file(upload_area)
