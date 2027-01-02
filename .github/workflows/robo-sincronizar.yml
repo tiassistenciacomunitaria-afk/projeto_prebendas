@@ -8,8 +8,8 @@ on:
         required: false
         type: string
   schedule:
-    # A cada 4h para testar renovação contínua (sliding expiration) da sessão Clicksign (limite padrão 6h)
-    - cron: "0 */4 * * *"
+    # 4x por dia em dias úteis — horário comercial BRT (UTC-3): 09h, 12h, 15h e 18h
+    - cron: "0 12,15,18,21 * * 1-5"
 
 concurrency:
   group: clicksign-sincronizar
