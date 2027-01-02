@@ -1,5 +1,81 @@
+import { S3Client, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { ensureTables, getBody, getClient, sendError } from "./_db.js";
 import { iniciarWorker } from "./_worker-runner.js";
+
+const DEFAULT_SESSION_KEY = "sessao/clicksign_storage_state.json";
+let cachedSessionMeta = null;
+let cachedSessionMetaAt = 0;
+
+function r2Configured() {
+  return ["R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]
+    .every((name) => String(process.env[name] || "").trim().length > 0);
+}
+
+let cachedR2Client = null;
+function getR2Client() {
+  if (!cachedR2Client) {
+    cachedR2Client = new S3Client({
+      region: "auto",
+      endpoint: String(process.env.R2_ENDPOINT || "").trim(),
+      credentials: {
+        accessKeyId: String(process.env.R2_ACCESS_KEY_ID || "").trim(),
+        secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || "").trim(),
+      },
+    });
+  }
+  return cachedR2Client;
+}
+
+function getSessionKey() {
+  return String(process.env.CLICKSIGN_R2_SESSION_KEY || DEFAULT_SESSION_KEY).trim().replace(/^\/+/, "");
+}
+
+async function getClicksignSessionStatus(force = false) {
+  if (!r2Configured()) return { configurada: false, r2_ativo: false, atualizada_em: null, idade_horas: null };
+  const now = Date.now();
+  if (!force && cachedSessionMeta && (now - cachedSessionMetaAt) < 30_000) return cachedSessionMeta;
+  try {
+    const head = await getR2Client().send(new HeadObjectCommand({
+      Bucket: String(process.env.R2_BUCKET || "").trim(),
+      Key: getSessionKey(),
+    }));
+    const lastMod = head.LastModified ? new Date(head.LastModified) : null;
+    const idadeHoras = lastMod ? Math.round(((now - lastMod.getTime()) / 3_600_000) * 10) / 10 : null;
+    cachedSessionMeta = {
+      configurada: true,
+      r2_ativo: true,
+      atualizada_em: lastMod ? lastMod.toISOString() : null,
+      idade_horas: idadeHoras,
+    };
+  } catch {
+    cachedSessionMeta = { configurada: false, r2_ativo: true, atualizada_em: null, idade_horas: null };
+  }
+  cachedSessionMetaAt = now;
+  return cachedSessionMeta;
+}
+
+async function saveClicksignSessionToR2(rawState) {
+  if (!r2Configured()) throw new Error("Credenciais R2_* não configuradas no ambiente.");
+  let parsed = rawState;
+  if (typeof rawState === "string") {
+    try { parsed = JSON.parse(rawState); } catch { throw new Error("JSON inválido. Envie o conteúdo do storage_state_clicksign.json."); }
+  }
+  const cookies = Array.isArray(parsed?.cookies)
+    ? parsed.cookies.filter((c) => String(c?.domain || "").toLowerCase().includes("clicksign"))
+    : [];
+  if (!cookies.length) {
+    throw new Error("Nenhum cookie da Clicksign encontrado no JSON enviado.");
+  }
+  const filtered = { cookies, origins: [] };
+  await getR2Client().send(new PutObjectCommand({
+    Bucket: String(process.env.R2_BUCKET || "").trim(),
+    Key: getSessionKey(),
+    Body: JSON.stringify(filtered),
+    ContentType: "application/json",
+  }));
+  const status = await getClicksignSessionStatus(true);
+  return { cookies_salvos: cookies.length, sessao_clicksign: status };
+}
 
 export default async function handler(req, res) {
   try {
@@ -7,13 +83,27 @@ export default async function handler(req, res) {
     const db = getClient();
 
     if (req.method === "GET") {
-      const result = await db.execute("SELECT ativo, parar_na_linha, parar_ate_linha, modo_erro, continuar_no_erro, modo_visivel, cadastrar_novo_signatario, status, competencia_id, acao_pendente, mensagem_status, ultima_sync_em, ultima_sync_resumo, ultimo_envio_em, ultimo_envio_resumo FROM controle_robo WHERE id = 1");
-      return res.status(200).json(result.rows[0] || { ativo:0, parar_na_linha:null, parar_ate_linha:null, modo_erro:"CONTINUAR", continuar_no_erro:1, modo_visivel:1, cadastrar_novo_signatario:1, status:"PAUSADO", competencia_id:null, acao_pendente:null, mensagem_status:null, ultima_sync_em:null, ultima_sync_resumo:null, ultimo_envio_em:null, ultimo_envio_resumo:null });
+      const [result, sessao_clicksign] = await Promise.all([
+        db.execute("SELECT ativo, parar_na_linha, parar_ate_linha, modo_erro, continuar_no_erro, modo_visivel, cadastrar_novo_signatario, status, competencia_id, acao_pendente, mensagem_status, ultima_sync_em, ultima_sync_resumo, ultimo_envio_em, ultimo_envio_resumo FROM controle_robo WHERE id = 1"),
+        getClicksignSessionStatus(false),
+      ]);
+      const base = result.rows[0] || { ativo:0, parar_na_linha:null, parar_ate_linha:null, modo_erro:"CONTINUAR", continuar_no_erro:1, modo_visivel:1, cadastrar_novo_signatario:1, status:"PAUSADO", competencia_id:null, acao_pendente:null, mensagem_status:null, ultima_sync_em:null, ultima_sync_resumo:null, ultimo_envio_em:null, ultimo_envio_resumo:null };
+      return res.status(200).json({ ...base, sessao_clicksign });
     }
 
     if (req.method === "POST" || req.method === "PUT") {
       const body = getBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) return res.status(400).json({ error: "Corpo JSON inválido." });
+
+      if (body.action === "upload_sessao_clicksign") {
+        try {
+          const uploaded = await saveClicksignSessionToR2(body.storage_state);
+          return res.status(200).json({ ok: true, ...uploaded });
+        } catch (err) {
+          return res.status(400).json({ error: err?.message || "Não foi possível salvar a sessão Clicksign no R2." });
+        }
+      }
+
       const currentResult = await db.execute("SELECT ativo, parar_na_linha, parar_ate_linha, modo_erro, continuar_no_erro, modo_visivel, cadastrar_novo_signatario, status, competencia_id, mensagem_status FROM controle_robo WHERE id = 1");
       const current = currentResult.rows[0] || { ativo:0, parar_na_linha:null, parar_ate_linha:null, modo_erro:"CONTINUAR", continuar_no_erro:1, modo_visivel:1, cadastrar_novo_signatario:1, status:"PAUSADO", competencia_id:null, mensagem_status:null };
       const activeValue = body.ativo ?? body.active;
