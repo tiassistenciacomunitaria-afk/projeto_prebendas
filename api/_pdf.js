@@ -61,6 +61,11 @@ function formatCpf(value) {
   return digits.length === 11 ? digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : String(value ?? "");
 }
 
+function formatPis(value) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length === 11 ? digits.replace(/(\d{3})(\d{5})(\d{2})(\d{1})/, "$1.$2.$3-$4") : String(value ?? "").trim();
+}
+
 function formatMoney(value) {
   return Number(value || 0).toLocaleString("pt-BR", { style:"currency", currency:"BRL" });
 }
@@ -141,7 +146,7 @@ function writeReceipt(row, outputPath, month, year) {
     document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
       .text("LOCAL: ", mid + 8, y + 37, { continued: true, width: W / 2 - 16 }).font("Helvetica").text(missao);
     document.font("Helvetica-Bold").fontSize(10).fillColor("#000000")
-      .text("Insc. PIS/PASEP/NIT: ", mid + 8, y + 53, { continued: true }).font("Helvetica").text(row.pis_nit || "");
+      .text("Insc. PIS/PASEP/NIT: ", mid + 8, y + 53, { continued: true }).font("Helvetica").text(formatPis(row.pis_nit));
     y += 108;
 
     // 4. DISCRIMINAÇÃO DE VALORES

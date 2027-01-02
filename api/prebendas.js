@@ -105,6 +105,7 @@ export default async function handler(req, res) {
           email_secundario: pickField(o, "email secundario"),
           whatsapp: pickField(o, "whatsapp", "telefone"),
           missao: pickField(o, "setor missao", "missao", "local casa"),
+          pis_nit: pickField(o, "inscricao pis pasep nit", "pis pasep nit", "pis nit", "pis"),
           valor_sustento: pickField(o, "sustento pastoral", "total sustento pastoral", "sustento", "valor sustento"),
           valor_ferias_outros: pickField(o, "outros", "ferias outros"),
           inss: pickField(o, "inss a repassar", "inss 11", "inss"),
@@ -132,18 +133,39 @@ export default async function handler(req, res) {
           if (skipFlag(record.nao_enviar)) { skipped += 1; continue; }
           const cpf = normalizeCpf(record.cpf);
           if (!cpf) { skipped += 1; continue; }
+          const missaoLabel = String(record.missao || "").trim();
+          const missaoKey = missaoLabel.toLowerCase();
+          let missionId = null;
+          if (missaoKey) {
+            missionId = missaoMap.get(missaoKey) || null;
+            if (!missionId) {
+              const insM = await db.execute({
+                sql: "INSERT INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
+                args: [missaoLabel, missaoLabel],
+              });
+              missionId = Number(insM.lastInsertRowid);
+              missaoMap.set(missaoKey, missionId);
+            }
+          }
+          const pisVal = String(record.pis_nit || "").trim();
           let missionary = missionarioMap.get(cpf);
           if (!missionary) {
             const name = String(record.nome || "").trim();
             if (!name) { skipped += 1; continue; }
-            const missaoKey = String(record.missao || "").trim().toLowerCase();
-            const missionId = missaoKey ? (missaoMap.get(missaoKey) || null) : null;
             const ins = await db.execute({
-              sql: "INSERT INTO missionarios (nome, cpf, email_principal, email_secundario, whatsapp, missao_id, situacao_ativo, nao_enviar_padrao) VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
-              args: [name, cpf, String(record.email_principal || "").trim(), String(record.email_secundario || "").trim() || null, String(record.whatsapp || "").trim() || null, missionId],
+              sql: "INSERT INTO missionarios (nome, cpf, pis_nit, email_principal, email_secundario, whatsapp, missao_id, situacao_ativo, nao_enviar_padrao) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0)",
+              args: [name, cpf, pisVal || null, String(record.email_principal || "").trim(), String(record.email_secundario || "").trim() || null, String(record.whatsapp || "").trim() || null, missionId],
             });
             missionary = { id: Number(ins.lastInsertRowid), skip: false };
             missionarioMap.set(cpf, missionary);
+          } else {
+            // Atualiza missão (LOCAL) e PIS/PASEP/NIT sempre que vierem preenchidos na aba Cálculo Prebenda
+            if (missionId || pisVal) {
+              stmts.push({
+                sql: "UPDATE missionarios SET missao_id = COALESCE(?, missao_id), pis_nit = CASE WHEN ? != '' THEN ? ELSE pis_nit END WHERE id = ?",
+                args: [missionId, pisVal, pisVal, missionary.id],
+              });
+            }
           }
           if (missionary.skip) { skipped += 1; continue; }
           const valorSustento = money(record.valor_sustento);
