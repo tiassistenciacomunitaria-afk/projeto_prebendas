@@ -85,7 +85,7 @@ export default async function handler(req, res) {
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${filename.replace(/"/g, "")}"`);
-    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("Cache-Control", "private, max-age=60");
     return res.status(200).send(pdfBuffer);
   } catch (error) {
     return sendError(res, error);

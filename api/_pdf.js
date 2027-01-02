@@ -1,7 +1,7 @@
 import PDFDocument from "pdfkit";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { createWriteStream } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureTables, getClient } from "./_db.js";
@@ -210,10 +210,15 @@ function writeReceipt(row, outputPath, month, year) {
   });
 }
 
-export async function generateReceiptPdfs(requestedCompetencyId = null) {
+export async function generateReceiptPdfs(requestedCompetencyId = null, requestedPrebendaId = null) {
   await ensureTables();
   const db = getClient();
   let competencyId = requestedCompetencyId ? Number(requestedCompetencyId) : null;
+  const prebendaId = requestedPrebendaId ? Number(requestedPrebendaId) : null;
+  if (!competencyId && prebendaId) {
+    const pRow = await db.execute({ sql: "SELECT competencia_id FROM prebendas_mensais WHERE id = ? LIMIT 1", args: [prebendaId] });
+    competencyId = pRow.rows.length ? Number(pRow.rows[0].competencia_id) : null;
+  }
   if (!competencyId) {
     const latest = await db.execute("SELECT id FROM competencias ORDER BY ano DESC, id DESC LIMIT 1");
     competencyId = latest.rows.length ? Number(latest.rows[0].id) : null;
@@ -228,8 +233,8 @@ export async function generateReceiptPdfs(requestedCompetencyId = null) {
       m.nome, m.cpf, m.pis_nit, m.email_principal, mi.nome_missao, mi.local_casa
       FROM prebendas_mensais p JOIN missionarios m ON m.id = p.missionario_id
       LEFT JOIN missoes mi ON mi.id = m.missao_id JOIN competencias c ON c.id = p.competencia_id
-      WHERE p.competencia_id = ? ORDER BY p.ordem_linha ASC, p.id ASC`,
-    args:[competencyId],
+      WHERE ${prebendaId ? "p.id = ?" : "p.competencia_id = ?"} ORDER BY p.ordem_linha ASC, p.id ASC`,
+    args:[prebendaId || competencyId],
   });
   if (!items.rows.length) return { competencia_id:competencyId, generated:0, errors:[] };
 
@@ -242,19 +247,144 @@ export async function generateReceiptPdfs(requestedCompetencyId = null) {
   if (!isVercel) await mkdir(outputDirectory, { recursive:true });
   let generated = 0;
   const errors = [];
-  for (const row of items.rows) {
-    const filename = `${safeFilename(row.nome)}_${safeFilename(month)}-${year}.pdf`;
-    const outputPath = join(outputDirectory, filename);
-    const relativePath = `recibos/${folder}/${filename}`;
-    try {
-      const pdfBuffer = await writeReceipt({ ...row, data_recibo:row.data_recibo || competency.data_recibo }, outputPath, month, year);
-      if (useR2) await uploadPdfToR2(relativePath, pdfBuffer);
-      if (!isVercel) await writeFile(outputPath, pdfBuffer);
-      await db.execute({ sql:"UPDATE prebendas_mensais SET caminho_pdf = ? WHERE id = ?", args:[relativePath, Number(row.id)] });
-      generated += 1;
-    } catch {
-      errors.push({ id:Number(row.id), error:"Não foi possível gerar ou registrar o PDF." });
-    }
+  const dbUpdates = [];
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < items.rows.length; i += BATCH_SIZE) {
+    const chunk = items.rows.slice(i, i + BATCH_SIZE);
+    await Promise.all(chunk.map(async (row) => {
+      const filename = `${safeFilename(row.nome)}_${safeFilename(month)}-${year}.pdf`;
+      const outputPath = join(outputDirectory, filename);
+      const relativePath = `recibos/${folder}/${filename}`;
+      try {
+        const pdfBuffer = await writeReceipt({ ...row, data_recibo:row.data_recibo || competency.data_recibo }, outputPath, month, year);
+        if (useR2) await uploadPdfToR2(relativePath, pdfBuffer);
+        if (!isVercel) await writeFile(outputPath, pdfBuffer);
+        dbUpdates.push({ sql:"UPDATE prebendas_mensais SET caminho_pdf = ? WHERE id = ?", args:[relativePath, Number(row.id)] });
+        generated += 1;
+      } catch {
+        errors.push({ id:Number(row.id), error:"Não foi possível gerar ou registrar o PDF." });
+      }
+    }));
   }
-  return { competencia_id:competencyId, generated, errors };
+  for (let i = 0; i < dbUpdates.length; i += 100) {
+    await db.batch(dbUpdates.slice(i, i + 100), "write");
+  }
+  return { competencia_id:competencyId, prebenda_id:prebendaId, generated, errors };
+}
+
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZipBuffer(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const { name, data } of entries) {
+    const nameBuf = Buffer.from(name, "utf8");
+    const crc = crc32(data);
+    const size = data.length;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(size, 18);
+    local.writeUInt32LE(size, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    locals.push(local, nameBuf, data);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(size, 20);
+    central.writeUInt32LE(size, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, nameBuf);
+
+    offset += local.length + nameBuf.length + size;
+  }
+  const centralSize = centrals.reduce((s, b) => s + b.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralSize, 12);
+  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(0, 20);
+  return Buffer.concat([...locals, ...centrals, end]);
+}
+
+async function readStreamToBuffer(body) {
+  if (typeof body?.transformToByteArray === "function") return Buffer.from(await body.transformToByteArray());
+  const chunks = [];
+  for await (const chunk of body) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+export async function buildCompetencyZipBuffer(requestedCompetencyId) {
+  await ensureTables();
+  const db = getClient();
+  const competencyId = Number(requestedCompetencyId);
+  if (!Number.isSafeInteger(competencyId) || competencyId < 1) throw new Error("competencia_id inválido.");
+  const compRes = await db.execute({ sql: "SELECT id, mes, ano FROM competencias WHERE id = ?", args: [competencyId] });
+  if (!compRes.rows.length) throw new Error("Competência não encontrada.");
+  const comp = compRes.rows[0];
+  const month = monthLabel(comp.mes);
+  const year = Number(comp.ano);
+  const items = await db.execute({
+    sql: "SELECT id, caminho_pdf FROM prebendas_mensais WHERE competencia_id = ? AND caminho_pdf IS NOT NULL AND caminho_pdf != '' ORDER BY ordem_linha ASC, id ASC",
+    args: [competencyId],
+  });
+  if (!items.rows.length) throw new Error("Nenhum PDF gerado para esta competência.");
+  const useR2 = r2Configured();
+  const entries = [];
+  const usedNames = new Set();
+  for (let i = 0; i < items.rows.length; i += 10) {
+    const chunk = items.rows.slice(i, i + 10);
+    await Promise.all(chunk.map(async (row) => {
+      const key = String(row.caminho_pdf || "").replace(/\\/g, "/").replace(/^\/+/, "");
+      if (!key.startsWith("recibos/") || key.includes("..")) return;
+      let buf = null;
+      if (useR2) {
+        try {
+          const obj = await getR2Client().send(new GetObjectCommand({ Bucket: String(process.env.R2_BUCKET || "").trim(), Key: key }));
+          buf = await readStreamToBuffer(obj.Body);
+        } catch { buf = null; }
+      }
+      if (!buf && !process.env.VERCEL) {
+        buf = await readFile(join(projectRoot, key)).catch(() => null);
+      }
+      if (!buf) return;
+      let name = key.split("/").pop() || `recibo-${row.id}.pdf`;
+      if (usedNames.has(name)) name = `${row.id}_${name}`;
+      usedNames.add(name);
+      entries.push({ name, data: buf });
+    }));
+  }
+  if (!entries.length) throw new Error("Não foi possível carregar os PDFs para o ZIP.");
+  return { filename: `recibos-${safeFilename(month)}-${year}.zip`, buffer: buildZipBuffer(entries), total: entries.length };
 }
