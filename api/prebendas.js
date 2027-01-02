@@ -139,12 +139,18 @@ export default async function handler(req, res) {
           if (missaoKey) {
             missionId = missaoMap.get(missaoKey) || null;
             if (!missionId) {
-              const insM = await db.execute({
-                sql: "INSERT INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
+              await db.execute({
+                sql: "INSERT OR IGNORE INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
                 args: [missaoLabel, missaoLabel],
               });
-              missionId = Number(insM.lastInsertRowid);
-              missaoMap.set(missaoKey, missionId);
+              const foundM = await db.execute({
+                sql: "SELECT id FROM missoes WHERE lower(trim(local_casa)) = lower(trim(?)) OR lower(trim(nome_missao)) = lower(trim(?)) LIMIT 1",
+                args: [missaoLabel, missaoLabel],
+              });
+              if (foundM.rows.length) {
+                missionId = Number(foundM.rows[0].id);
+                missaoMap.set(missaoKey, missionId);
+              }
             }
           }
           const pisVal = String(record.pis_nit || "").trim();

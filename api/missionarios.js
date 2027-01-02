@@ -81,11 +81,15 @@ export default async function handler(req, res) {
                 });
                 if (foundM.rows.length) missaoId = Number(foundM.rows[0].id);
                 else {
-                  const insM = await db.execute({
-                    sql: "INSERT INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
+                  await db.execute({
+                    sql: "INSERT OR IGNORE INTO missoes (nome_missao, local_casa, pais, eh_fundo_missoes) VALUES (?, ?, 'Brasil', 0)",
                     args: [missaoNome, missaoNome],
                   });
-                  missaoId = Number(insM.lastInsertRowid);
+                  const foundAgain = await db.execute({
+                    sql: "SELECT id FROM missoes WHERE lower(trim(local_casa)) = lower(trim(?)) OR lower(trim(nome_missao)) = lower(trim(?)) LIMIT 1",
+                    args: [missaoNome, missaoNome],
+                  });
+                  if (foundAgain.rows.length) missaoId = Number(foundAgain.rows[0].id);
                 }
               }
               const existing = await db.execute({ sql: "SELECT id FROM missionarios WHERE cpf = ? LIMIT 1", args: [cpf] });
